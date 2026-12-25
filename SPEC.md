@@ -40,14 +40,14 @@ A header on every screen links to the catalog and the cart, and shows the number
 
 ### Cart
 
-- **CART-1** The browser stores only product IDs, quantities and the idempotency key, in localStorage. Names, prices and stock always come from the server.
+- **CART-1** The browser stores only product IDs, quantities, the idempotency key and whether an order attempt is unconfirmed (KEY-7), in localStorage. Names, prices and stock always come from the server.
 - **CART-2** A quantity is a whole number from 1 to 10. Buttons change it by one. At 1, minus is disabled, and Remove deletes the line.
 - **CART-3** Plus is disabled at the stock limit or at 10 units, with the same messages as CAT-5.
 - **CART-4** The cart shows unit price, quantity and subtotal for each line, and one total.
 - **CART-5** Opening the cart loads current prices and stock. A price that changed since the last visit is shown without a notice.
 - **CART-6** A line with more units than are in stock keeps its quantity and shows `Only N left` or `Out of stock`. It still counts toward the total.
 - **CART-7** A line whose product no longer exists shows `No longer available` and can only be removed. It does not count toward the total.
-- **CART-8** Place order is disabled while any line is flagged by CART-6 or CART-7.
+- **CART-8** Place order is disabled while any line is flagged by CART-6 or CART-7, unless an order attempt is unconfirmed (KEY-7).
 - **CART-9** If the stored cart is unreadable or any part of it is invalid, the whole cart is replaced by an empty one with a new key.
 - **CART-10** A cart change in one browser tab appears in other open tabs.
 - **CART-11** If the browser blocks localStorage, the cart still works, but only until the page is reloaded.
@@ -75,6 +75,7 @@ A header on every screen links to the catalog and the cart, and shows the number
 - **KEY-4** Same key, different products or quantities: rejected as `key_already_used`, with the existing order's ID.
 - **KEY-5** Simultaneous requests with the same key create at most one order.
 - **KEY-6** A rejected order does not use up its key.
+- **KEY-7** An order attempt is unconfirmed from the moment it is sent until the server answers with anything other than `internal_error`. Reopening the cart in this state shows the connection lost message and keeps Place order enabled, so a buyer whose own order took the last item can still reach it.
 
 ### Confirmation
 
