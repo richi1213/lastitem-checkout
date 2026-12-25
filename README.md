@@ -1,36 +1,62 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# lastitem-checkout
 
-## Getting Started
+A small full-stack shop: browse products, manage a cart, place an order. Built with Next.js, TypeScript, Drizzle and Postgres.
 
-First, run the development server:
+The name points to the hardest problem it has to solve: two people want the last item, and only one can buy it.
+
+> Status: project setup only. The shop features are not built yet.
+
+## Run it
+
+You need Docker.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+docker compose up --build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Then open http://localhost:3000. If port 3000 is taken, set `APP_PORT`, for example `APP_PORT=3200`. Migrations run automatically before the app starts.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+`GET /health` returns 200 when the app can reach the database and 503 when it cannot.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Develop
 
-## Learn More
+You need Node.js 24, pnpm (`corepack enable`) and Docker.
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+pnpm install
+cp .env.example .env
+docker compose up -d --wait db
+pnpm db:migrate
+pnpm dev
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Test
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Command                          | What it covers                            |
+| -------------------------------- | ----------------------------------------- |
+| `pnpm lint` and `pnpm typecheck` | Static checks                             |
+| `pnpm test:unit`                 | Plain logic, no database                  |
+| `pnpm test:integration`          | Code that talks to a real Postgres        |
+| `pnpm build && pnpm test:e2e`    | Browser path against the production build |
 
-## Deploy on Vercel
+Integration and browser tests need Postgres running. They use a separate `shop_test` database, which is created for you. Before the first browser run, install Chromium with `pnpm exec playwright install chromium`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## How it was built
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+_To do: workflow graph. Working log: [docs/ai-log.md](docs/ai-log.md), review findings: [docs/reviews.md](docs/reviews.md)._
+
+## Decisions
+
+_To do: summary. Records: [docs/decisions/](docs/decisions/)._
+
+## Usage and cost
+
+_To do: summary table from [docs/ai-log.md](docs/ai-log.md)._
+
+## Measurements
+
+_To do: bundle size and Lighthouse results from the production build._
+
+## Known limits
+
+_To do._

@@ -9,3 +9,6 @@ drizzle
 AGENTS.md
 next-env.d.ts
 docs/HANDOFF.md
+# Third-party, installed with `npx skills`
+.claude/skills
+skills-lock.json
