@@ -1,0 +1,13 @@
+.git
+.github
+.claude
+.review
+.next
+node_modules
+coverage
+playwright-report
+test-results
+tests
+docs
+.env*
+*.tsbuildinfo
