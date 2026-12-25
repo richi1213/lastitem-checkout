@@ -19,7 +19,7 @@ Catalog, cart and order confirmation on Next.js, Drizzle and Postgres. SPEC.md d
 - Server Components by default. Client code only for the cart.
 - Validate input with Zod at every server boundary.
 - Money is an integer number of tetri. Never use floats.
-- The client sends product IDs and quantities only. The server reads prices.
+- An order request holds product IDs, quantities, the idempotency key and the total the buyer saw. The server reads prices itself and only compares that total, never stores or calculates with it.
 - Never cache stock: no `"use cache"` on anything that reads it.
 - Load order lines in one query, not one query per item.
 - A new dependency needs a one-line reason in the commit message.
