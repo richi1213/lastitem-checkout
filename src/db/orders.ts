@@ -1,4 +1,5 @@
 import { eq, inArray, sql } from "drizzle-orm";
+import { hasSameLines } from "@/cart";
 import type { OrderRequest } from "@/order-request";
 import type { Database } from "./client";
 import { orderItems, orders, products } from "./schema";
@@ -58,6 +59,35 @@ export async function placeOrder(
   }
 }
 
+// Null when there is no such order.
+export async function getOrder(db: Database, id: string) {
+  const rows = await db
+    .select({
+      status: orders.status,
+      createdAt: orders.createdAt,
+      productId: orderItems.productId,
+      name: orderItems.productName,
+      unitPrice: orderItems.unitPrice,
+      quantity: orderItems.quantity,
+    })
+    .from(orders)
+    .innerJoin(orderItems, eq(orderItems.orderId, orders.id))
+    .where(eq(orders.id, id))
+    .orderBy(orderItems.productId);
+  if (rows.length === 0) return null;
+
+  const { status, createdAt } = rows[0];
+  const items = rows.map(({ productId, name, unitPrice, quantity }) => ({
+    productId,
+    name,
+    unitPrice,
+    quantity,
+    subtotal: unitPrice * quantity,
+  }));
+  const total = items.reduce((sum, item) => sum + item.subtotal, 0);
+  return { id, status, createdAt, items, total };
+}
+
 async function findExistingOrder(
   tx: Transaction,
   { idempotencyKey, lines }: OrderRequest,
@@ -73,19 +103,9 @@ async function findExistingOrder(
     .where(eq(orders.idempotencyKey, idempotencyKey));
 
   const { orderId } = ordered[0];
-  return isSameCart(ordered, lines)
+  return hasSameLines(ordered, lines)
     ? { created: false, orderId }
     : { error: "key_already_used", orderId };
-}
-
-function isSameCart(ordered: Lines, requested: Lines): boolean {
-  const quantities = new Map(
-    ordered.map((line) => [line.productId, line.quantity]),
-  );
-  return (
-    ordered.length === requested.length &&
-    requested.every((line) => quantities.get(line.productId) === line.quantity)
-  );
 }
 
 // Locks the products until the transaction ends, and returns the lines with

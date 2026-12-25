@@ -10,7 +10,13 @@ import {
 import { POST } from "@/app/api/orders/route";
 import { getDb } from "@/db/client";
 import { orderItems, orders, products } from "@/db/schema";
-import { product, replaceProducts } from "../support/shop";
+import {
+  allowOrderItems,
+  clearOrders,
+  product,
+  refuseOrderItems,
+  replaceProducts,
+} from "../support/shop";
 
 const UUID_V4 =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -21,7 +27,7 @@ const SLOW = 60_000;
 let consoleSpies: MockInstance[];
 
 beforeEach(async () => {
-  await clearOrders();
+  await clearOrders(getDb());
   await replaceProducts(getDb(), [
     product(1, "Mug", { price: 1999 }),
     product(2, "Apron", { price: 500 }),
@@ -38,24 +44,6 @@ beforeEach(async () => {
 afterEach(() => {
   vi.restoreAllMocks();
 });
-
-async function clearOrders() {
-  await getDb().delete(orderItems);
-  await getDb().delete(orders);
-}
-
-// The database itself then fails late in the checkout transaction.
-async function refuseOrderItems() {
-  await getDb().execute(
-    sql`alter table order_items add constraint order_items_refused check (false) not valid`,
-  );
-}
-
-async function allowOrderItems() {
-  await getDb().execute(
-    sql`alter table order_items drop constraint order_items_refused`,
-  );
-}
 
 function line(productId: number, quantity: number) {
   return { productId, quantity };
@@ -365,14 +353,14 @@ test("an order rejected for one line leaves no order, items or stock change", as
 
 test("an unexpected failure answers 500 internal_error and leaves nothing behind", async () => {
   try {
-    await refuseOrderItems();
+    await refuseOrderItems(getDb());
 
     expect(await post(twoLines())).toEqual({
       status: 500,
       body: { error: "internal_error" },
     });
   } finally {
-    await allowOrderItems();
+    await allowOrderItems(getDb());
   }
 
   await expectNothingOrdered();
@@ -382,10 +370,10 @@ test("an unexpected failure answers 500 internal_error and leaves nothing behind
 test("the same request can create the order after an unexpected failure", async () => {
   const request = twoLines();
   try {
-    await refuseOrderItems();
+    await refuseOrderItems(getDb());
     expect((await post(request)).status).toBe(500);
   } finally {
-    await allowOrderItems();
+    await allowOrderItems(getDb());
   }
 
   await placeOrder(request);
@@ -513,12 +501,12 @@ test("a created order writes exactly one JSON log line with its ID", async () =>
 
 test("an internal error writes exactly one JSON log line with its cause", async () => {
   try {
-    await refuseOrderItems();
+    await refuseOrderItems(getDb());
     forgetLogCalls();
 
     expect((await post(twoLines())).status).toBe(500);
   } finally {
-    await allowOrderItems();
+    await allowOrderItems(getDb());
   }
 
   // The constraint that failed, as Postgres names it.
@@ -638,7 +626,7 @@ test(
   "the same request twice at once for the last item creates one order, and both answers carry its ID",
   async () => {
     for (let round = 0; round < 50; round++) {
-      await clearOrders();
+      await clearOrders(getDb());
       await setProduct(1, { stock: 1 });
       const request = orderBody([line(1, 1)], 1999);
 
@@ -686,7 +674,7 @@ test(
   "two different carts sent at once with one key create only one of them",
   async () => {
     for (let round = 0; round < 20; round++) {
-      await clearOrders();
+      await clearOrders(getDb());
       await setProduct(1, { stock: 10 });
       await setProduct(2, { stock: 10 });
       const key = crypto.randomUUID();

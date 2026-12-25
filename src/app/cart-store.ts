@@ -26,7 +26,7 @@ function readCart(): Cart {
 }
 
 // Reads the stored cart first, so a change made in another tab is not lost.
-export function updateCart(change: (cart: Cart) => Cart) {
+export function updateCart(change: (cart: Cart) => Cart): Cart {
   cart = change(readCart());
   if (!storageBlocked) {
     try {
@@ -38,6 +38,7 @@ export function updateCart(change: (cart: Cart) => Cart) {
     }
   }
   listeners.forEach((listener) => listener());
+  return cart;
 }
 
 function subscribe(listener: () => void) {

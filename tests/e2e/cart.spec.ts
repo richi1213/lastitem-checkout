@@ -2,6 +2,31 @@ import { expect, test, type Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { createDb } from "@/db/client";
 import { products } from "@/db/schema";
+import {
+  addButton,
+  button,
+  cartItem,
+  cartItems,
+  cartLink,
+  cartList,
+  cartText,
+  catalogLink,
+  emptyText,
+  expectCount,
+  holdPrices,
+  header,
+  KEY,
+  lines,
+  minus,
+  plus,
+  quantity,
+  remove,
+  seedCart,
+  storedCart,
+  storeText,
+  summary,
+  UUID_V4,
+} from "../support/cart-page";
 import { reseedProducts } from "../support/reseed-products";
 import {
   product,
@@ -13,10 +38,6 @@ import {
 // Not getDb(): here DATABASE_URL is the development database.
 const connectionString = process.env.TEST_DATABASE_URL!;
 let db: ReturnType<typeof createDb>;
-
-const KEY = "9f1c2e4a-7b3d-4c8e-a1f0-5d6b7c8e9f01";
-const UUID_V4 =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 test.beforeAll(() => {
   db = createDb(connectionString);
@@ -35,95 +56,12 @@ test.afterAll(async () => {
   await db.$client.end();
 });
 
-const header = (page: Page) => page.getByRole("banner");
-
-const cartLink = (page: Page) =>
-  header(page).getByRole("link", { name: /^Cart/ });
-
-const catalogLink = (page: Page) =>
-  header(page).getByRole("link", { name: "Catalog", exact: true });
-
-const expectCount = (page: Page, count: number) =>
-  expect(
-    header(page).getByRole("link", { name: `Cart ${count}`, exact: true }),
-  ).toBeVisible();
-
-const button = (page: Page, name: string) =>
-  page.getByRole("button", { name, exact: true });
-
-const addButton = (page: Page, name: string) =>
-  button(page, `Add ${name} to cart`);
-const plus = (page: Page, name: string) =>
-  button(page, `Increase quantity of ${name}`);
-const minus = (page: Page, name: string) =>
-  button(page, `Decrease quantity of ${name}`);
-const remove = (page: Page, name: string) => button(page, `Remove ${name}`);
-
-// getByLabel and getByText also match the hidden earlier pages.
-const quantity = (page: Page, name: string) =>
-  page
-    .getByLabel(`Quantity of ${name}`, { exact: true })
-    .filter({ visible: true });
-
-const emptyText = (page: Page) =>
-  page.getByText("Your cart is empty").filter({ visible: true });
-
-const cartList = (page: Page) =>
-  page.getByRole("list", { name: "Cart items", exact: true });
-
-const cartItems = (page: Page) => cartList(page).getByRole("listitem");
-
-const cartItem = (page: Page, name: string) =>
-  cartItems(page).filter({
-    has: page.getByRole("heading", { name, exact: true }),
-  });
-
-const summary = (page: Page) => page.getByRole("region", { name: "Summary" });
-
 const loadingCart = (page: Page) =>
   page.getByRole("status", { name: "Loading cart" });
 
 // Next.js has an alert of its own, so pick ours by its text.
 const loadError = (page: Page) =>
   page.getByRole("alert").filter({ hasText: "We could not load the prices." });
-
-const lines = (...pairs: [number, number][]) =>
-  pairs.map(([productId, quantity]) => ({ productId, quantity }));
-
-function cartText(...pairs: [number, number][]) {
-  return JSON.stringify({
-    idempotencyKey: KEY,
-    orderUnconfirmed: false,
-    lines: lines(...pairs),
-  });
-}
-
-// Loads a page first, so the next navigation starts with the cart in place.
-async function storeText(page: Page, text: string) {
-  await page.goto("/");
-  await expectCount(page, 0);
-  await page.evaluate((value) => localStorage.setItem("cart", value), text);
-}
-
-const seedCart = (page: Page, ...pairs: [number, number][]) =>
-  storeText(page, cartText(...pairs));
-
-const storedCart = (page: Page) =>
-  page.evaluate(() => JSON.parse(localStorage.getItem("cart") ?? "null"));
-
-// Keeps price requests waiting until release() is called.
-async function holdPrices(page: Page) {
-  let release = () => {};
-  const released = new Promise<void>((resolve) => (release = resolve));
-  const held = { requests: 0, release };
-  await page.route("**/api/products*", async (route) => {
-    held.requests += 1;
-    await released;
-    // The page may have cancelled the request by now.
-    await route.continue().catch(() => {});
-  });
-  return held;
-}
 
 test("the header counts all units, on every screen", async ({ page }) => {
   await seedCart(page, [1, 2], [2, 3]);

@@ -4,7 +4,7 @@ import { cartProductSchema, type CartLine, type CartProduct } from "@/cart";
 
 const responseSchema = z.object({ products: z.array(cartProductSchema) });
 
-type Loaded = { ids: string[]; products: CartProduct[] };
+type Loaded = { ids: string[]; attempt: number; products: CartProduct[] };
 
 function covers(loaded: Loaded, ids: string) {
   return ids.split(",").every((id) => loaded.ids.includes(id));
@@ -33,13 +33,17 @@ export function useCartProducts(lines: CartLine[]) {
       (products) => {
         // An answer to an outdated request must not replace a newer one.
         if (controller.signal.aborted) return;
-        setLoaded({ ids: ids.split(","), products });
+        setLoaded({ ids: ids.split(","), attempt, products });
       },
       () => {
         if (controller.signal.aborted) return;
         // After a line is removed, the products on screen are still enough.
+        // After reload() they are not: they are known to be outdated.
         setLoaded((current) =>
-          current !== null && current !== "failed" && covers(current, ids)
+          current !== null &&
+          current !== "failed" &&
+          current.attempt === attempt &&
+          covers(current, ids)
             ? current
             : "failed",
         );
@@ -57,11 +61,21 @@ export function useCartProducts(lines: CartLine[]) {
     setAttempt((count) => count + 1);
   }
 
+  // Unlike retry, keeps the products on screen until the new ones arrive.
+  function reload() {
+    setAttempt((count) => count + 1);
+  }
+
   if (loaded === "failed") return { status: "failed", retry } as const;
   // Removing a line keeps the rest on screen. A line that was never asked for,
   // added in another tab, has to load first.
   if (loaded === null || !covers(loaded, ids)) {
     return { status: "loading" } as const;
   }
-  return { status: "ready", products: loaded.products } as const;
+  return {
+    status: "ready",
+    products: loaded.products,
+    reloading: loaded.attempt !== attempt,
+    reload,
+  } as const;
 }

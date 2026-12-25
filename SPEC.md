@@ -106,6 +106,7 @@ Checks run in this order, and the first failure decides the response.
 
 - **RES-1** The cart keeps its contents after every failure.
 - **RES-2** After any 409 the cart reloads prices and stock. If this changes the total the buyer saw, the `Prices have changed` message is shown, whatever the rejection reason was.
+- **RES-3** A successful order takes only what was ordered out of the cart. Units added while it was being placed stay, under a new key.
 
 ## Screen states
 

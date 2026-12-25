@@ -1,5 +1,6 @@
 // Not "zod": the browser loads this on every page, and mini is 14 kB smaller gzipped.
 import * as z from "zod/mini";
+import type { OrderResult } from "@/order-response";
 
 export const MAX_LINES = 50;
 const MAX_QUANTITY = 10;
@@ -60,6 +61,15 @@ export function hasUniqueProducts(lines: { productId: number }[]): boolean {
   return new Set(lines.map((line) => line.productId)).size === lines.length;
 }
 
+// The same products in the same quantities. Line order does not matter.
+export function hasSameLines(a: CartLine[], b: CartLine[]): boolean {
+  const quantities = new Map(a.map((line) => [line.productId, line.quantity]));
+  return (
+    a.length === b.length &&
+    b.every((line) => quantities.get(line.productId) === line.quantity)
+  );
+}
+
 // One invalid part discards the whole cart, and its key with it.
 export function parseCart(stored: string | null): Cart {
   if (stored === null) return emptyCart;
@@ -103,6 +113,58 @@ export function removeLine(cart: Cart, productId: number): Cart {
   return {
     ...cart,
     lines: cart.lines.filter((line) => line.productId !== productId),
+  };
+}
+
+// Before the request is sent, so that even a closed tab leaves a trace (KEY-7).
+// Another key means that another tab finished this order and a new cart began.
+export function startOrder(cart: Cart, key: string): Cart {
+  if (cart.idempotencyKey !== key) return cart;
+  return { ...cart, orderUnconfirmed: true };
+}
+
+// What the answer to an order does to the cart. `sent` is the cart as it was
+// sent: another tab, or the catalog, may have changed it since. A null result
+// means that no usable answer arrived.
+export function settleOrder(
+  cart: Cart,
+  sent: Cart,
+  result: OrderResult | null,
+): Cart {
+  if (cart.idempotencyKey !== sent.idempotencyKey) return cart;
+  if (result && !("error" in result)) return withoutOrdered(cart, sent);
+  switch (result?.error) {
+    // The order may exist all the same. Set again, because another tab's
+    // rejection may have cleared it.
+    case undefined:
+    case "internal_error":
+      return { ...cart, orderUnconfirmed: true };
+    case "key_already_used":
+      return {
+        ...cart,
+        idempotencyKey: crypto.randomUUID(),
+        orderUnconfirmed: false,
+      };
+    default:
+      return { ...cart, orderUnconfirmed: false };
+  }
+}
+
+function withoutOrdered(cart: Cart, sent: Cart): Cart {
+  const ordered = new Map(
+    sent.lines.map((line) => [line.productId, line.quantity]),
+  );
+  const lines = cart.lines
+    .map((line) => ({
+      ...line,
+      quantity: line.quantity - (ordered.get(line.productId) ?? 0),
+    }))
+    .filter((line) => line.quantity > 0);
+  if (lines.length === 0) return emptyCart;
+  return {
+    idempotencyKey: crypto.randomUUID(),
+    orderUnconfirmed: false,
+    lines,
   };
 }
 

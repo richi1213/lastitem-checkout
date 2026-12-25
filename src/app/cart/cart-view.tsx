@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import {
   changeQuantity,
   limitReason,
@@ -11,11 +10,16 @@ import {
 } from "@/cart";
 import { formatPrice } from "@/money";
 import { updateCart, useCart } from "../cart-store";
+import { CatalogLink } from "../catalog-link";
 import { LoadError } from "../load-error";
+import { OrderMessages } from "./order-messages";
 import { useCartProducts } from "./use-cart-products";
+import { usePlaceOrder } from "./use-place-order";
 
 export function CartView() {
-  const cart = useCart();
+  const storedCart = useCart();
+  const { placing, failed, placeOrder } = usePlaceOrder();
+  const cart = placing ?? storedCart;
   const loading = useCartProducts(cart?.lines ?? []);
 
   if (cart === null) return <CartPlaceholder />;
@@ -31,24 +35,46 @@ export function CartView() {
   if (loading.status === "loading") return <CartPlaceholder />;
 
   const { lines, total } = priceCart(cart.lines, loading.products);
+  const busy = placing !== null || loading.reloading;
+  const flagged = lines.some((line) => line.problem !== null);
   return (
     <>
-      <ul aria-label="Cart items" className="mt-4 divide-y divide-thread">
-        {lines.map((line) => (
-          <li key={line.productId} className="py-5">
-            {line.product ? (
-              <ProductLine line={line} product={line.product} />
-            ) : (
-              <MissingLine line={line} />
-            )}
-          </li>
-        ))}
-      </ul>
+      {/* Disables every button in the list while an order is being placed. */}
+      <fieldset disabled={busy} className="min-w-0">
+        <ul aria-label="Cart items" className="mt-4 divide-y divide-thread">
+          {lines.map((line) => (
+            <li key={line.productId} className="py-5">
+              {line.product ? (
+                <ProductLine line={line} product={line.product} />
+              ) : (
+                <MissingLine line={line} />
+              )}
+            </li>
+          ))}
+        </ul>
+      </fieldset>
       <section aria-label="Summary" className="border-t-2 border-cloth pt-5">
         <p className="flex justify-between gap-6 text-2xl font-semibold">
           <span>Total</span>
           <span className="tabular-nums">{formatPrice(total)}</span>
         </p>
+        {!busy && (
+          <OrderMessages
+            cart={cart}
+            lines={lines}
+            total={total}
+            failed={failed}
+          />
+        )}
+        <button
+          type="button"
+          // The order may already exist and be the reason for the flag (KEY-7).
+          disabled={busy || (flagged && !cart.orderUnconfirmed)}
+          onClick={() => placeOrder(cart, total, loading.reload)}
+          className="mt-5 w-full cursor-pointer rounded-md bg-cloth px-5 py-3 text-lg font-medium text-white hover:bg-ink disabled:cursor-not-allowed disabled:bg-thread disabled:text-muted"
+        >
+          {busy ? "Placing order…" : "Place order"}
+        </button>
       </section>
     </>
   );
@@ -155,7 +181,7 @@ function RemoveButton({
       type="button"
       aria-label={label}
       onClick={() => updateCart((cart) => removeLine(cart, productId))}
-      className="ml-auto cursor-pointer py-2 font-medium text-cloth underline underline-offset-4 hover:text-ink"
+      className="ml-auto cursor-pointer py-2 font-medium text-cloth underline underline-offset-4 hover:text-ink disabled:cursor-not-allowed disabled:text-muted"
     >
       Remove
     </button>
@@ -166,12 +192,7 @@ function EmptyCart() {
   return (
     <div className="mt-8 text-lg">
       <p>Your cart is empty</p>
-      <Link
-        href="/"
-        className="mt-4 inline-block font-medium text-cloth underline underline-offset-4 hover:text-ink"
-      >
-        Browse the catalog
-      </Link>
+      <CatalogLink />
     </div>
   );
 }

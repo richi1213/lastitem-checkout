@@ -4,7 +4,7 @@ A small full-stack shop: browse products, manage a cart, place an order. Built w
 
 The name points to the hardest problem it has to solve: two people want the last item, and only one can buy it.
 
-> Status: the catalog and the cart work, and the server accepts orders. The Place order button and the confirmation page are not built yet.
+> Status: the shop works from the catalog to the order confirmation. The sections marked _To do_ below are still to be written.
 
 ## Run it
 

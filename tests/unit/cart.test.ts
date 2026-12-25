@@ -8,6 +8,8 @@ import {
   parseCart,
   priceCart,
   removeLine,
+  settleOrder,
+  startOrder,
   type Cart,
 } from "@/cart";
 
@@ -348,3 +350,125 @@ test("a product that no longer exists is flagged and not counted", () => {
   });
   expect(priced.total).toBe(1000);
 });
+
+type Result = Parameters<typeof settleOrder>[2];
+
+const ORDER_ID = "3d6f0a8e-2b1c-4d5e-9f70-1a2b3c4d5e6f";
+const OTHER_KEY = "1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d";
+
+function sentCart(): Cart {
+  return { ...cartWith(line(7, 2), line(8, 1)), orderUnconfirmed: true };
+}
+
+test("an attempt is unconfirmed as soon as it is sent, with the same key and lines", () => {
+  const input = frozen(cartWith(line(7, 2), line(8, 1)));
+
+  expect(startOrder(input, KEY)).toEqual(sentCart());
+});
+
+test.each<[string, Result]>([
+  ["invalid_request", { error: "invalid_request" }],
+  ["items_unavailable", { error: "items_unavailable" }],
+  ["price_changed", { error: "price_changed" }],
+])(
+  "a %s answer confirms the attempt and keeps the lines and the key",
+  (_, result) => {
+    expect(settleOrder(frozen(sentCart()), sentCart(), result)).toEqual(
+      cartWith(line(7, 2), line(8, 1)),
+    );
+  },
+);
+
+test.each<[string, Result]>([
+  ["an internal_error answer", { error: "internal_error" }],
+  ["no usable answer", null],
+])(
+  "after %s the attempt is unconfirmed, with the same lines and key",
+  (_, result) => {
+    // Another tab's rejection may have cleared the flag in the meantime.
+    for (const orderUnconfirmed of [true, false]) {
+      const cart = frozen({ ...sentCart(), orderUnconfirmed });
+
+      expect(settleOrder(cart, sentCart(), result)).toEqual(sentCart());
+    }
+  },
+);
+
+test("units added while an order was being placed stay, under a new key", () => {
+  const cart = {
+    ...cartWith(line(7, 5), line(8, 1), line(9, 2)),
+    orderUnconfirmed: true,
+  };
+
+  const settled = settleOrder(frozen(cart), sentCart(), { orderId: ORDER_ID });
+
+  expect(settled).toEqual({
+    idempotencyKey: expect.stringMatching(UUID_V4),
+    orderUnconfirmed: false,
+    lines: [line(7, 3), line(9, 2)],
+  });
+  expect(settled.idempotencyKey).not.toBe(KEY);
+});
+
+test("a line lowered or removed while its order was being placed does not stay", () => {
+  const cart = { ...cartWith(line(7, 1)), orderUnconfirmed: true };
+
+  expect(settleOrder(cart, sentCart(), { orderId: ORDER_ID })).toEqual(
+    emptyCart,
+  );
+});
+
+test("a successful order empties the cart and drops its key", () => {
+  expect(
+    settleOrder(frozen(sentCart()), sentCart(), { orderId: ORDER_ID }),
+  ).toEqual(emptyCart);
+});
+
+test("the first item after a successful order gets a new key", () => {
+  const settled = settleOrder(sentCart(), sentCart(), { orderId: ORDER_ID });
+
+  const next = addUnit(settled, 7).idempotencyKey;
+
+  expect(next).toMatch(UUID_V4);
+  expect(next).not.toBe(KEY);
+});
+
+test("after key_already_used the same lines get a new key and nothing is unconfirmed", () => {
+  const settled = settleOrder(frozen(sentCart()), sentCart(), {
+    error: "key_already_used",
+    orderId: ORDER_ID,
+  });
+
+  expect(settled).toEqual({
+    idempotencyKey: expect.stringMatching(UUID_V4),
+    orderUnconfirmed: false,
+    lines: [line(7, 2), line(8, 1)],
+  });
+  expect(settled.idempotencyKey).not.toBe(KEY);
+});
+
+test("sending an attempt of an already finished cart does not mark the new cart", () => {
+  const newer = { ...cartWith(line(9, 1)), idempotencyKey: OTHER_KEY };
+
+  expect(startOrder(newer, KEY)).toEqual(newer);
+});
+
+test.each<[string, Result]>([
+  ["success", { orderId: ORDER_ID }],
+  ["key_already_used", { error: "key_already_used", orderId: ORDER_ID }],
+  ["price_changed", { error: "price_changed" }],
+  ["internal_error", { error: "internal_error" }],
+  ["no answer", null],
+])(
+  "a late %s for a finished cart does not change the new cart",
+  (_, result) => {
+    // Unconfirmed, so that wrongly confirming it would show.
+    const newer = {
+      idempotencyKey: OTHER_KEY,
+      orderUnconfirmed: true,
+      lines: [line(9, 1)],
+    };
+
+    expect(settleOrder(newer, sentCart(), result)).toEqual(newer);
+  },
+);
