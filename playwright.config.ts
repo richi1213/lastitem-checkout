@@ -9,7 +9,9 @@ const baseURL = `http://localhost:${port}`;
 // Runs against the production build: `pnpm build` first.
 export default defineConfig({
   testDir: "tests/e2e",
-  globalSetup: "./tests/support/prepare-test-database.ts",
+  globalSetup: "./tests/support/prepare-e2e-database.ts",
+  // Files share one database.
+  workers: 1,
   forbidOnly: Boolean(process.env.CI),
   reporter: "list",
   use: { baseURL, trace: "retain-on-failure" },

@@ -31,6 +31,10 @@ export default async function prepareTestDatabase() {
   const client = new Client({ connectionString });
   await client.connect();
   try {
+    // A browser run killed during the error state test leaves the table renamed.
+    await client.query(
+      "alter table if exists products_hidden rename to products",
+    );
     await migrate(drizzle(client), { migrationsFolder: "drizzle" });
   } finally {
     await client.end();

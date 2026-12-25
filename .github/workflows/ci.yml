@@ -71,5 +71,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: docker compose up --build --detach --wait app
       - run: curl --fail --silent --show-error http://localhost:3000/health
+      - name: The seed added 8 products
+        run: test "$(docker compose exec -T db psql -U shop -d shop -tAc 'select count(*) from products')" = 8
       - if: failure()
         run: docker compose logs

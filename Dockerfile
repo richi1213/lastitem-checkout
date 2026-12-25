@@ -4,13 +4,15 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 
-# One-off job: applies the SQL migrations, then exits.
+# One-off job: applies the SQL migrations, adds missing products, then exits.
 FROM deps AS migrate
 COPY drizzle.config.ts tsconfig.json ./
 COPY src/env.ts ./src/env.ts
+COPY src/db ./src/db
+COPY scripts/seed.ts ./scripts/seed.ts
 COPY drizzle ./drizzle
 USER node
-CMD ["node_modules/.bin/drizzle-kit", "migrate"]
+CMD ["sh", "-c", "node --run db:migrate && node --run db:seed"]
 
 FROM deps AS build
 ENV NEXT_TELEMETRY_DISABLED=1

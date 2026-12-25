@@ -4,7 +4,7 @@ A small full-stack shop: browse products, manage a cart, place an order. Built w
 
 The name points to the hardest problem it has to solve: two people want the last item, and only one can buy it.
 
-> Status: project setup only. The shop features are not built yet.
+> Status: the catalog works. The cart and orders are not built yet.
 
 ## Run it
 
@@ -14,7 +14,7 @@ You need Docker.
 docker compose up --build
 ```
 
-Then open http://localhost:3000. If port 3000 is taken, set `APP_PORT`, for example `APP_PORT=3200`. Migrations run automatically before the app starts.
+Then open http://localhost:3000. If port 3000 is taken, set `APP_PORT`, for example `APP_PORT=3200`. Before the app starts, migrations run and 8 sample products are added. A restart keeps the stock as it is.
 
 `GET /health` returns 200 when the app can reach the database and 503 when it cannot.
 
@@ -27,6 +27,7 @@ pnpm install
 cp .env.example .env
 docker compose up -d --wait db
 pnpm db:migrate
+pnpm db:seed
 pnpm dev
 ```
 

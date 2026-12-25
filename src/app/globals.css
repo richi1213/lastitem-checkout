@@ -1,26 +1,33 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
+/* Colors from Georgian blue tablecloths: indigo print on white cotton. */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-paper: #ffffff;
+  --color-ink: #18225c;
+  --color-cloth: #26399a;
+  --color-muted: #56608a;
+  --color-thread: #d5dbef;
+  --color-madder: #b01e3c;
+  --font-sans: var(--font-bricolage), sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  color-scheme: light;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-cloth);
+  outline-offset: 3px;
+}
+
+/* The printed hem under the header. */
+.cloth-hem {
+  height: 14px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='14'%3E%3Cpath d='M0 0h28v3a14 11 0 0 1-28 0z' fill='%2326399a'/%3E%3Cpath d='M14 1l3 4-3 4-3-4z' fill='white'/%3E%3C/svg%3E")
+    center top repeat-x;
 }
