@@ -38,3 +38,14 @@ I compared the designs with a throwaway script on Postgres 17, three runs each, 
 With lookup first, the second request finds no order, waits for the product lock, and then sees the stock its own first request took.
 
 Cost: rows stay locked for the whole transaction, so orders for one popular product run one after another. Under extreme load a request can wait longer than the 3-second connection timeout and get `internal_error`. Retrying is safe because of the key.
+
+## Check of the tests
+
+After the code was written, I broke it on purpose and ran the integration tests for orders once per change. None of these changes were committed.
+
+| Change                                                               | Result                                                                                                      |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Lock and guard replaced by a plain read and a write of the new stock | Stock 10, 50 buyers: all 50 orders created. The uneven stock test and the opposite line order test fail too |
+| Lock removed, guard kept                                             | Nothing oversold in the ORD-8 test, but late buyers get `internal_error` instead of `items_unavailable`     |
+| Products locked without sorting by ID                                | The opposite line order test fails with `internal_error`                                                    |
+| Guard removed, lock kept                                             | All tests pass. The guard is a second barrier, and no test can reach it while the lock works                |

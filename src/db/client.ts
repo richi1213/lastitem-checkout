@@ -20,6 +20,9 @@ export function createDb(connectionString: string) {
       }),
     );
   });
+  // The pool does not listen while a connection is in use. The query that was
+  // running fails and reports the loss, so there is nothing to log here.
+  pool.on("connect", (client) => client.on("error", () => {}));
   return drizzle(pool, { schema });
 }
 

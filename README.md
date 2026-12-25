@@ -4,7 +4,7 @@ A small full-stack shop: browse products, manage a cart, place an order. Built w
 
 The name points to the hardest problem it has to solve: two people want the last item, and only one can buy it.
 
-> Status: the catalog works. The cart and orders are not built yet.
+> Status: the catalog and the cart work, and the server accepts orders. The Place order button and the confirmation page are not built yet.
 
 ## Run it
 
@@ -61,3 +61,4 @@ _To do: bundle size and Lighthouse results from the production build._
 ## Known limits
 
 - Adding to the cart needs `localhost` or HTTPS. Over plain HTTP on another host, browsers do not offer `crypto.randomUUID`, which creates the order key.
+- If Postgres drops a connection at the moment an order's transaction starts, Drizzle never returns that connection to the pool. After ten such failures the app cannot reach the database, `/health` returns 503, and the app must be restarted.

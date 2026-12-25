@@ -7,6 +7,10 @@ const MAX_QUANTITY = 10;
 // Postgres integers, so an ID that passes can always be looked up.
 export const productIdSchema = z.int32().check(z.positive());
 
+export const quantitySchema = z
+  .int()
+  .check(z.minimum(1), z.maximum(MAX_QUANTITY));
+
 const cartSchema = z
   .object({
     idempotencyKey: z.nullable(z.uuidv4()),
@@ -16,16 +20,13 @@ const cartSchema = z
       .array(
         z.object({
           productId: productIdSchema,
-          quantity: z.int().check(z.minimum(1), z.maximum(MAX_QUANTITY)),
+          quantity: quantitySchema,
         }),
       )
       .check(z.maxLength(MAX_LINES)),
   })
   .check(
-    z.refine(
-      ({ lines }) =>
-        new Set(lines.map((line) => line.productId)).size === lines.length,
-    ),
+    z.refine(({ lines }) => hasUniqueProducts(lines)),
     z.refine((cart) => cart.lines.length === 0 || cart.idempotencyKey !== null),
   );
 
@@ -54,6 +55,10 @@ export const emptyCart: Cart = {
   orderUnconfirmed: false,
   lines: [],
 };
+
+export function hasUniqueProducts(lines: { productId: number }[]): boolean {
+  return new Set(lines.map((line) => line.productId)).size === lines.length;
+}
 
 // One invalid part discards the whole cart, and its key with it.
 export function parseCart(stored: string | null): Cart {

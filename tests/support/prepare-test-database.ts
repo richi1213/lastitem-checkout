@@ -35,6 +35,10 @@ export default async function prepareTestDatabase() {
     await client.query(
       "alter table if exists products_hidden rename to products",
     );
+    // The same for the unexpected failure tests of orders.
+    await client.query(
+      "alter table if exists order_items drop constraint if exists order_items_refused",
+    );
     await migrate(drizzle(client), { migrationsFolder: "drizzle" });
   } finally {
     await client.end();
