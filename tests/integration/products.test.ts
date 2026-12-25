@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { beforeEach, expect, test } from "vitest";
 import { getDb } from "@/db/client";
-import { listProducts } from "@/db/products";
+import { listProducts, listProductsByIds } from "@/db/products";
 import { products } from "@/db/schema";
 
 beforeEach(async () => {
@@ -71,6 +71,50 @@ test("returns the stock that is in the database at each call", async () => {
   await getDb().execute(sql`update products set stock = 2 where id = 1`);
 
   expect((await listProducts(getDb()))[0].stock).toBe(2);
+});
+
+async function byIds(ids: number[]) {
+  const rows = await listProductsByIds(getDb(), ids);
+  return rows.sort((a, b) => a.id - b.id);
+}
+
+test("looks up products by id with name, price and stock only", async () => {
+  await getDb()
+    .insert(products)
+    .values([
+      product(1, "Mug", { price: 1999, stock: 3 }),
+      product(2, "Apron", { stock: 0 }),
+      product(3, "Teapot"),
+    ]);
+
+  expect(await byIds([2, 1])).toEqual([
+    { id: 1, name: "Mug", price: 1999, stock: 3 },
+    { id: 2, name: "Apron", price: 500, stock: 0 },
+  ]);
+});
+
+test("leaves unknown ids out of a lookup", async () => {
+  await getDb().insert(products).values(product(1, "Mug"));
+
+  expect((await byIds([99, 1])).map((row) => row.id)).toEqual([1]);
+  expect(await byIds([99])).toEqual([]);
+});
+
+test("looking up no ids returns no products", async () => {
+  await getDb().insert(products).values(product(1, "Mug"));
+
+  expect(await byIds([])).toEqual([]);
+});
+
+test("a lookup returns the price and stock in the database at each call", async () => {
+  await getDb().insert(products).values(product(1, "Mug"));
+  expect(await byIds([1])).toMatchObject([{ price: 500, stock: 10 }]);
+
+  await getDb().execute(
+    sql`update products set price = 700, stock = 2 where id = 1`,
+  );
+
+  expect(await byIds([1])).toMatchObject([{ price: 700, stock: 2 }]);
 });
 
 // 23514 is Postgres check_violation: any other failure must not pass.

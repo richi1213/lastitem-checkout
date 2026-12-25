@@ -60,4 +60,4 @@ _To do: bundle size and Lighthouse results from the production build._
 
 ## Known limits
 
-_To do._
+- Adding to the cart needs `localhost` or HTTPS. Over plain HTTP on another host, browsers do not offer `crypto.randomUUID`, which creates the order key.

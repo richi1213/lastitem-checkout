@@ -4,6 +4,13 @@ import { Client } from "pg";
 import { createDb } from "@/db/client";
 import { products } from "@/db/schema";
 import { reseedProducts } from "../support/reseed-products";
+import {
+  product,
+  productItem,
+  productItems,
+  productList,
+  replaceProducts,
+} from "../support/shop";
 
 // Not getDb(): here DATABASE_URL is the development database.
 const connectionString = process.env.TEST_DATABASE_URL!;
@@ -32,32 +39,6 @@ test.afterAll(async () => {
   await reseedProducts(db);
   await db.$client.end();
 });
-
-function product(id: number, name: string, overrides = {}) {
-  return {
-    id,
-    name,
-    description: `About ${name}`,
-    price: 500,
-    stock: 10,
-    ...overrides,
-  };
-}
-
-async function replaceProducts(rows: (typeof products.$inferInsert)[]) {
-  await db.delete(products);
-  await db.insert(products).values(rows);
-}
-
-const productList = (page: Page) =>
-  page.getByRole("list", { name: "Products", exact: true });
-
-const productItems = (page: Page) => productList(page).getByRole("listitem");
-
-const productItem = (page: Page, name: string) =>
-  productItems(page).filter({
-    has: page.getByRole("heading", { name, exact: true }),
-  });
 
 const loadingPlaceholder = (page: Page) =>
   page.getByRole("status", { name: "Loading products" });
@@ -92,7 +73,7 @@ test("the catalog lists every seeded product", async ({ page }) => {
 });
 
 test("products are listed by name in alphabetical order", async ({ page }) => {
-  await replaceProducts([
+  await replaceProducts(db, [
     product(2, "cherry"),
     product(3, "apple"),
     product(1, "Banana"),
@@ -110,7 +91,7 @@ test("products are listed by name in alphabetical order", async ({ page }) => {
 test("each product is shown with its description and price", async ({
   page,
 }) => {
-  await replaceProducts([
+  await replaceProducts(db, [
     product(1, "Mug", { description: "Holds tea", price: 1999 }),
     product(2, "Teapot", { description: "Pours tea", price: 125000 }),
   ]);
@@ -124,7 +105,7 @@ test("each product is shown with its description and price", async ({
 });
 
 test("a product with no stock is listed", async ({ page }) => {
-  await replaceProducts([product(1, "Mug", { stock: 0 })]);
+  await replaceProducts(db, [product(1, "Mug", { stock: 0 })]);
 
   await page.goto("/");
 
@@ -134,7 +115,7 @@ test("a product with no stock is listed", async ({ page }) => {
 test("stock text is Out of stock at 0, Only N left from 1 to 5, nothing above", async ({
   page,
 }) => {
-  await replaceProducts([
+  await replaceProducts(db, [
     product(1, "None", { stock: 0 }),
     product(2, "One", { stock: 1 }),
     product(3, "Five", { stock: 5 }),
@@ -155,7 +136,7 @@ test("stock text is Out of stock at 0, Only N left from 1 to 5, nothing above", 
 test("a stock change in the database shows after a reload", async ({
   page,
 }) => {
-  await replaceProducts([product(1, "Mug")]);
+  await replaceProducts(db, [product(1, "Mug")]);
   await page.goto("/");
   await expect(productItem(page, "Mug")).toBeVisible();
   await expect(productItem(page, "Mug")).not.toContainText(/Only \d+ left/);

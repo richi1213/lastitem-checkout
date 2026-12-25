@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CartCount } from "./cart-count";
 
 const linkStyle =
   "py-1 text-lg font-medium underline-offset-4 hover:underline focus-visible:outline-white";
@@ -12,7 +13,7 @@ export function Header() {
             Catalog
           </Link>
           <Link href="/cart" className={linkStyle}>
-            Cart
+            Cart <CartCount />
           </Link>
         </nav>
       </div>

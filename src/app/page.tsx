@@ -4,6 +4,7 @@ import { getDb } from "@/db/client";
 import { listProducts } from "@/db/products";
 import { formatPrice } from "@/money";
 import { stockText } from "@/stock";
+import { AddButton } from "./add-button";
 import { LoadErrorBoundary } from "./load-error";
 
 export default function CatalogPage() {
@@ -37,9 +38,16 @@ async function ProductList() {
             <p className="mt-1 text-muted">{product.description}</p>
             <StockText stock={product.stock} />
           </div>
-          <p className="text-xl font-medium tabular-nums">
-            {formatPrice(product.price)}
-          </p>
+          <div className="flex shrink-0 flex-col items-end gap-2">
+            <p className="text-xl font-medium tabular-nums">
+              {formatPrice(product.price)}
+            </p>
+            <AddButton
+              productId={product.id}
+              name={product.name}
+              stock={product.stock}
+            />
+          </div>
         </li>
       ))}
     </ul>
@@ -71,7 +79,10 @@ function ProductListPlaceholder() {
             <div className="h-7 w-36 rounded bg-thread" />
             <div className="mt-2 h-5 w-56 rounded bg-thread" />
           </div>
-          <div className="h-7 w-16 rounded bg-thread" />
+          <div className="flex flex-col items-end gap-2">
+            <div className="h-7 w-16 rounded bg-thread" />
+            <div className="h-10 w-16 rounded bg-thread" />
+          </div>
         </div>
       ))}
     </div>
