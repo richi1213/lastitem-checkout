@@ -1,13 +1,11 @@
 // Sends simultaneous orders to the running container, then checks the database.
 // It resets stock and deletes orders, so it only talks to its own Compose
-// project. That project needs port 5432 too, so stop the development database.
+// project. Its own ports let it run next to the development database.
 // In a POSIX shell, such as Git Bash on Windows:
 //
-//   docker compose stop db
-//   APP_PORT=3300 docker compose -p lastitem-stress up --build -d --wait app
+//   APP_PORT=3300 DB_PORT=5433 docker compose -p lastitem-stress up --build -d --wait app
 //   node scripts/stress.mjs
 //   docker compose -p lastitem-stress down --volumes --rmi local
-//   docker compose start db
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";

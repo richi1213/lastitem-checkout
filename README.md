@@ -4,6 +4,8 @@ A small full-stack shop: browse products, manage a cart, place an order. Built w
 
 The name points to the hardest problem it has to solve: two people want the last item, and only one can buy it.
 
+**Start here:** [decision 0002](docs/decisions/0002-checkout-transaction.md) shows how checkout sells the last item only once, and [docs/ai-log.md](docs/ai-log.md) shows what the AI got wrong and what I decided.
+
 > Status: complete. All six slices of [docs/plan.md](docs/plan.md) are built. [SPEC.md](SPEC.md) defines every rule, with IDs that the plan and the decision records cite.
 
 ## Run it
@@ -16,7 +18,7 @@ docker compose up --build
 
 Then open http://localhost:3000. Before the app starts, migrations run and 8 sample products are added.
 
-- Ports 3000 and 5432 must be free. To move the app, set the environment variable `APP_PORT`, for example to `3200`. Postgres always uses 5432.
+- Ports 3000 and 5432 must be free. To use others, set the environment variables `APP_PORT` and `DB_PORT`, for example to `3200` and `5433`.
 - Orders lower the stock, and a restart keeps it that way. `docker compose down --volumes` deletes the database, so the next start has fresh stock.
 
 `GET /health` returns 200 when the app can reach the database and 503 when it cannot.
@@ -33,6 +35,8 @@ pnpm db:migrate
 pnpm db:seed
 pnpm dev
 ```
+
+If port 5432 is taken, change `DB_PORT` and the port in both database URLs in `.env` before you start the database.
 
 `pnpm dev` prints its address. It takes the next free port when 3000 is in use.
 
@@ -81,11 +85,13 @@ flowchart LR
 | [0005](docs/decisions/0005-order-endpoint.md)             | Orders go through `POST /api/orders`, not a Server Action, so each result has a status code             |
 | [0006](docs/decisions/0006-seed-after-migrations.md)      | Sample products are added by a seed step, not by a migration                                            |
 
-0002 is the one to read first. It compares the design with the alternatives under load, and shows which tests fail when the protections are removed.
+0002 compares the design with the alternatives under load, and shows which tests fail when the protections are removed.
 
 ## Usage and cost
 
-Measured values from [docs/ai-log.md](docs/ai-log.md), which also has input and cache tokens, and what the AI got wrong in each phase. The project setup and the cost were not measured.
+Measured values from [docs/ai-log.md](docs/ai-log.md), which also has input and cache tokens, and what the AI got wrong in each phase. The project setup was not measured.
+
+**Calculated cost: $23.35-$28.78**, setup excluded. This is not a bill: it is the logged tokens of both models at Anthropic's list prices. The log does not separate 5-minute from 1-hour cache writes, which have different prices, so the range runs from all 5-minute to all 1-hour.
 
 | Phase     | Elapsed     | Output tokens, main session and reviewer (Opus 5.6) | Output tokens, test-writer (Sonnet 5.6) |
 | --------- | ----------- | --------------------------------------------------- | --------------------------------------- |
@@ -121,14 +127,14 @@ Taken on 26 December 2026 on a laptop (Intel Core i7-12650H, 16 GB, Windows 11),
 
 The cart paints late because it exists only in the browser: JavaScript has to load before prices can be requested. SEO is 60 on the confirmation page because search engines are told not to index orders (CONF-4).
 
-**Orders under load.** `node scripts/stress.mjs`, 3 rounds each, all requests sent at once. After every round the script compares the database with what was sent and answered: every order ID, its products, quantities and prices, and the stock that is left. They matched every time. This ran before slice 6, which did not touch the server code for orders.
+**Orders under load.** `node scripts/stress.mjs`, 3 rounds each, all requests sent at once. After every round the script compares the database with what was sent and answered: every order ID, its products, quantities and prices, and the stock that is left. They matched every time.
 
 | Case                                                     | Answers                                                                                                                   |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | 50 buyers, stock 10                                      | 10 created, 40 `items_unavailable`                                                                                        |
 | The same order 50 times, stock 1                         | 1 created, 49 answered with that order                                                                                    |
 | 200 orders of the same 5 products, half in reverse order | 200 created                                                                                                               |
-| 3,000 orders of the same 5 products, far above the limit | 806 to 947 created, the rest `internal_error` after waiting 3 seconds for a connection. Sent again, every one was created |
+| 3,000 orders of the same 5 products, far above the limit | 778 to 978 created, the rest `internal_error` after waiting 3 seconds for a connection. Sent again, every one was created |
 
 ## Known limits
 
