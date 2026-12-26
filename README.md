@@ -4,7 +4,7 @@ A small full-stack shop: browse products, manage a cart, place an order. Built w
 
 The name points to the hardest problem it has to solve: two people want the last item, and only one can buy it.
 
-> Status: the shop works from the catalog to the order confirmation. The sections marked _To do_ below are still to be written.
+> Status: complete. All five slices of [docs/plan.md](docs/plan.md) are built. [SPEC.md](SPEC.md) defines every rule, with IDs that the plan and the decision records cite.
 
 ## Run it
 
@@ -14,13 +14,16 @@ You need Docker.
 docker compose up --build
 ```
 
-Then open http://localhost:3000. If port 3000 is taken, set `APP_PORT`, for example `APP_PORT=3200`. Before the app starts, migrations run and 8 sample products are added. A restart keeps the stock as it is.
+Then open http://localhost:3000. Before the app starts, migrations run and 8 sample products are added.
+
+- Ports 3000 and 5432 must be free. To move the app, set the environment variable `APP_PORT`, for example to `3200`. Postgres always uses 5432.
+- Orders lower the stock, and a restart keeps it that way. `docker compose down --volumes` deletes the database, so the next start has fresh stock.
 
 `GET /health` returns 200 when the app can reach the database and 503 when it cannot.
 
 ## Develop
 
-You need Node.js 24, pnpm (`corepack enable`) and Docker.
+You need Node.js 24, pnpm (`corepack enable`) and Docker. If the app from the previous step is still running, stop it with `docker compose stop`.
 
 ```bash
 pnpm install
@@ -31,34 +34,106 @@ pnpm db:seed
 pnpm dev
 ```
 
+`pnpm dev` prints its address. It takes the next free port when 3000 is in use.
+
 ## Test
 
-| Command                          | What it covers                            |
-| -------------------------------- | ----------------------------------------- |
-| `pnpm lint` and `pnpm typecheck` | Static checks                             |
-| `pnpm test:unit`                 | Plain logic, no database                  |
-| `pnpm test:integration`          | Code that talks to a real Postgres        |
-| `pnpm build && pnpm test:e2e`    | Browser path against the production build |
+| Command                          | What it covers                                                                                               |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `pnpm lint` and `pnpm typecheck` | Static checks                                                                                                |
+| `pnpm test:unit`                 | Plain logic, no database                                                                                     |
+| `pnpm test:integration`          | Code that talks to a real Postgres                                                                           |
+| `pnpm build && pnpm test:e2e`    | Browser path against the production build                                                                    |
+| `node scripts/stress.mjs`        | Many orders at once over HTTP against the container. Setup is at the top of [the script](scripts/stress.mjs) |
 
-Integration and browser tests need Postgres running. They use a separate `shop_test` database, which is created for you. Before the first browser run, install Chromium with `pnpm exec playwright install chromium`.
+Integration and browser tests need Postgres running. They share a separate `shop_test` database, which is created for you, so never run both at the same time. Before the first browser run, install Chromium with `pnpm exec playwright install chromium`.
 
 ## How it was built
 
-_To do: workflow graph. Working log: [docs/ai-log.md](docs/ai-log.md), review findings: [docs/reviews.md](docs/reviews.md)._
+With Claude Code, in five slices. Each one went through the same steps:
+
+```mermaid
+flowchart LR
+  spec["SPEC.md<br>rules with IDs"] --> tests["test-writer agent<br>failing tests"]
+  tests --> code["main session<br>checks the failure, writes code"]
+  code --> checks{"checks<br>green?"}
+  checks -- no --> code
+  checks -- yes --> review["reviewer agent<br>fresh context, read-only"]
+  review --> verdict["developer<br>accepts, rejects, defers"]
+  verdict -- accepted --> fix["main session<br>fixes, checks again"]
+  verdict -- nothing to fix --> commit
+  fix --> commit
+```
+
+- The test writer works from the spec, before the code exists. A hook stops it from editing anything outside `tests/`.
+- Other hooks format every changed file and check types each time Claude stops. The setup is in [.claude/](.claude/) and [CLAUDE.md](CLAUDE.md).
+- The five reviews produced 23 findings: 20 accepted, 1 rejected, 2 deferred. Each one, with the reason, is in [docs/reviews.md](docs/reviews.md).
+- Slice 5 (measurements and this README) has no new rules, so it started without tests. Its review covers the whole project, and the bug it found got a failing test before the fix.
 
 ## Decisions
 
-_To do: summary. Records: [docs/decisions/](docs/decisions/)._
+| Record                                                    | Choice                                                                                                  |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| [0001](docs/decisions/0001-one-next-app-with-postgres.md) | One Next.js app with Postgres, no separate API service                                                  |
+| [0002](docs/decisions/0002-checkout-transaction.md)       | Checkout is one transaction: claim the order key, lock the products in ID order, check, lower the stock |
+| [0003](docs/decisions/0003-data-model.md)                 | Order lines keep the name and price of the moment. The total is calculated, not stored                  |
+| [0004](docs/decisions/0004-cart-in-the-browser.md)        | The browser stores product IDs and quantities. Names, prices and stock come from the server             |
+| [0005](docs/decisions/0005-order-endpoint.md)             | Orders go through `POST /api/orders`, not a Server Action, so each result has a status code             |
+| [0006](docs/decisions/0006-seed-after-migrations.md)      | Sample products are added by a seed step, not by a migration                                            |
+
+0002 is the one to read first. It compares the design with the alternatives under load, and shows which tests fail when the protections are removed.
 
 ## Usage and cost
 
-_To do: summary table from [docs/ai-log.md](docs/ai-log.md)._
+Measured values from [docs/ai-log.md](docs/ai-log.md), which also has input and cache tokens and what was corrected in each phase. The project setup and slice 5 are not included. Cost was not measured.
+
+| Phase     | Elapsed     | Output tokens, main session and reviewer (Opus 5.6) | Output tokens, test-writer (Sonnet 5.6) |
+| --------- | ----------- | --------------------------------------------------- | --------------------------------------- |
+| Spec      | 19 min      | 22,328                                              |                                         |
+| Plan      | 7 min       | 20,546                                              |                                         |
+| Slice 1   | 13 min      | 38,400                                              | 16,734                                  |
+| Slice 2   | 21 min      | 62,623                                              | 35,710                                  |
+| Slice 3   | 15 min      | 40,030                                              | 22,080                                  |
+| Slice 4   | 30 min      | 70,368                                              | 39,651                                  |
+| **Total** | **105 min** | **254,295**                                         | **114,175**                             |
 
 ## Measurements
 
-_To do: bundle size and Lighthouse results from the production build._
+Taken on 26 December 2026 on a laptop (Intel Core i7-12650H, 16 GB, Windows 11), against the production build in the Compose container on the same machine. The cart and the order had 3 products.
+
+**Download per page.** First visit in Chromium 161 with an empty cache, including what Next.js loads ahead for the linked pages. Compressed kB, measured 3 times with differences below 0.1 kB.
+
+| Page         | JavaScript | Fonts | CSS | HTML and data | Total |
+| ------------ | ---------- | ----- | --- | ------------- | ----- |
+| Catalog      | 171.5      | 60.1  | 4.3 | 10.4          | 246.3 |
+| Cart         | 171.5      | 60.1  | 4.3 | 7.0           | 242.8 |
+| Confirmation | 175.0      | 60.1  | 4.3 | 12.6          | 251.9 |
+
+**Lighthouse 13.9.1.** Default settings: mobile, simulated slow 4G and a CPU slowed down 4 times. Median of 5 runs.
+
+| Page         | Performance | Accessibility | Best practices | SEO | Largest paint | Blocking time | Layout shift |
+| ------------ | ----------- | ------------- | -------------- | --- | ------------- | ------------- | ------------ |
+| Catalog      | 100         | 100           | 100            | 100 | 0.76 s        | 16 ms         | 0            |
+| Cart         | 96          | 100           | 100            | 100 | 2.72 s        | 15 ms         | 0            |
+| Confirmation | 100         | 100           | 100            | 60  | 0.76 s        | 16 ms         | 0            |
+
+The medians hide one outlier: a single confirmation run painted after 2.65 s and scored 97.
+
+The cart paints late because it exists only in the browser: JavaScript has to load before prices can be requested. SEO is 60 on the confirmation page because search engines are told not to index orders (CONF-4).
+
+**Orders under load.** `node scripts/stress.mjs`, 3 rounds each, all requests sent at once. After every round the script compares the database with what was sent and answered: every order ID, its products, quantities and prices, and the stock that is left. They matched every time.
+
+| Case                                                     | Answers                                                                                                                   |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| 50 buyers, stock 10                                      | 10 created, 40 `items_unavailable`                                                                                        |
+| The same order 50 times, stock 1                         | 1 created, 49 answered with that order                                                                                    |
+| 200 orders of the same 5 products, half in reverse order | 200 created                                                                                                               |
+| 3,000 orders of the same 5 products, far above the limit | 806 to 947 created, the rest `internal_error` after waiting 3 seconds for a connection. Sent again, every one was created |
 
 ## Known limits
 
 - Adding to the cart needs `localhost` or HTTPS. Over plain HTTP on another host, browsers do not offer `crypto.randomUUID`, which creates the order key.
 - If Postgres drops a connection at the moment an order's transaction starts, Drizzle never returns that connection to the pool. After ten such failures the app cannot reach the database, `/health` returns 503, and the app must be restarted.
+- If a tab is closed while its order is being placed, and an order from another tab with the same cart is then rejected, the cart can forget that the first order is unconfirmed. Place order still leads to that order, unless it took the last item: then the button is disabled.
+- If two tabs order the same cart with different quantities, and the answer to the first order arrives last, the cart keeps the units that were already ordered. The second tab shows a link to that order.
+- There are 10 database connections, and a request waits at most 3 seconds for one. Far above that load, orders fail with `internal_error` and `/health` can briefly return 503. Trying again is safe, because the order key prevents a second order.

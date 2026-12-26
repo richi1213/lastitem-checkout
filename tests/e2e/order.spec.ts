@@ -687,6 +687,32 @@ test("a rejection says so when a product was added while the order was sent", as
   await expect(message(page, FAILED)).toBeVisible();
 });
 
+test("a rejection says so when a product was added after it arrived, before the cart was seen again", async ({
+  page,
+}) => {
+  await openCart(page, [1, 1]);
+  await setProduct(1, { price: 2500 });
+  const held = await holdOrders(page);
+  await placeButton(page).click();
+  // Sent, so the attempt is stored as unconfirmed by now.
+  await expect.poll(() => held.requests).toBe(1);
+  await catalogLink(page).click();
+  await expect(productItem(page, "Mug")).toBeVisible();
+
+  held.release();
+  // The answer was handled while the cart page was hidden.
+  await expect
+    .poll(() => storedCart(page))
+    .toMatchObject({ orderUnconfirmed: false });
+  await addButton(page, "Teapot").click();
+  await expectCount(page, 2);
+  await cartLink(page).click();
+
+  await expect(cartItems(page)).toHaveCount(2);
+  await expect(placeButton(page)).toBeEnabled();
+  await expect(message(page, FAILED)).toBeVisible();
+});
+
 test("a changed price is shown in both of two tabs that order the same cart", async ({
   page,
   context,

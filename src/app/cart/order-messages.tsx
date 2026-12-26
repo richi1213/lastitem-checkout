@@ -65,9 +65,10 @@ export function OrderMessages({
         </Message>
       )}
       {/* Nothing else shows when the stock or price went back before the reload,
-          or when the cart was changed while the order was being sent. */}
-      {(error === "items_unavailable" || error === "price_changed") &&
-        untouched &&
+          or when the cart was changed before the buyer saw the answer. A changed
+          price is always reported, or the next press would order at it unnoticed. */}
+      {(error === "price_changed" ||
+        (error === "items_unavailable" && untouched)) &&
         !totalChanged &&
         !flagged && <Message>{NOT_PLACED}</Message>}
     </>
