@@ -87,11 +87,9 @@ flowchart LR
 
 0002 compares the design with the alternatives under load, and shows which tests fail when the protections are removed.
 
-## Usage and cost
+## Usage
 
 Measured values from [docs/ai-log.md](docs/ai-log.md), which also has input and cache tokens, and what the AI got wrong in each phase. The project setup was not measured.
-
-**Calculated cost: $23.35-$28.78**, setup excluded. This is not a bill: it is the logged tokens of both models at Anthropic's list prices. The log does not separate 5-minute from 1-hour cache writes, which have different prices, so the range runs from all 5-minute to all 1-hour.
 
 | Phase     | Elapsed     | Output tokens, main session and reviewer (Opus 5.6) | Output tokens, test-writer (Sonnet 5.6) |
 | --------- | ----------- | --------------------------------------------------- | --------------------------------------- |
