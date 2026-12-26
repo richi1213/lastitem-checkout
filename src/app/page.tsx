@@ -82,6 +82,8 @@ function ProductListPlaceholder() {
           <div className="flex flex-col items-end gap-2">
             <div className="h-7 w-16 rounded bg-thread" />
             <div className="h-10 w-16 rounded bg-thread" />
+            {/* The line for "N in cart", so the list does not grow on loading. */}
+            <div className="h-5" />
           </div>
         </div>
       ))}

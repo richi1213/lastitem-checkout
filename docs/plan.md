@@ -1,6 +1,6 @@
 # Build plan
 
-Five slices, in order. Each leaves the app working and the checks green. Rules are defined in [SPEC.md](../SPEC.md), technical choices in [decisions/](decisions/).
+Six slices, in order. The sixth was added after the first five were done. Each leaves the app working and the checks green. Rules are defined in [SPEC.md](../SPEC.md), technical choices in [decisions/](decisions/).
 
 **Every slice:** failing tests from the spec, check that they fail for the right reason, code, all checks green, review by a fresh session, my verdict on each finding in [reviews.md](reviews.md), commit.
 
@@ -61,3 +61,13 @@ Five slices, in order. Each leaves the app working and the checks green. Rules a
 **Build:** stress run over HTTP against the running container, bundle size and Lighthouse figures from the production build, README sections (workflow, decisions, measurements, known limits), final review of the whole project.
 
 **Done when:** a clone in an empty folder works by following only the README.
+
+## 6. Feedback
+
+**Rules:** CAT-6, CONF-5, FB-1 to FB-4.
+
+**Build:** `N in cart` at the Add button, a toast for add and remove, the `Order confirmed` heading with a catalog link, tab titles. No new dependency.
+
+**Watch for:** an unknown order must never show `Order confirmed`, not even while it loads.
+
+**Done when:** adding the last product on a phone shows a result without scrolling, and the page measurements in the README are taken again.

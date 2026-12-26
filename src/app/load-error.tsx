@@ -23,9 +23,16 @@ export function LoadError({
   );
 }
 
-// Shows the message and Retry in place of children that failed to load.
+// Shows the message and Retry in place of children that failed to load. The
+// heading is for children that bring their own.
 export const LoadErrorBoundary = catchError(
-  ({ message }: { message: string }, { retry }: ErrorInfo) => (
-    <LoadError message={message} onRetry={() => retry()} />
+  (
+    { heading, message }: { heading?: React.ReactNode; message: string },
+    { retry }: ErrorInfo,
+  ) => (
+    <>
+      {heading}
+      <LoadError message={message} onRetry={() => retry()} />
+    </>
   ),
 );

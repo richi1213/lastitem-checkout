@@ -12,6 +12,7 @@ import { formatPrice } from "@/money";
 import { updateCart, useCart } from "../cart-store";
 import { CatalogLink } from "../catalog-link";
 import { LoadError } from "../load-error";
+import { showToast } from "../toast";
 import { OrderMessages } from "./order-messages";
 import { useCartProducts } from "./use-cart-products";
 import { usePlaceOrder } from "./use-place-order";
@@ -136,7 +137,11 @@ function ProductLine({
         ) : (
           limit && <p className="text-sm text-muted">{limit}</p>
         )}
-        <RemoveButton label={`Remove ${product.name}`} productId={productId} />
+        <RemoveButton
+          label={`Remove ${product.name}`}
+          name={product.name}
+          productId={productId}
+        />
       </div>
     </>
   );
@@ -149,6 +154,7 @@ function MissingLine({ line }: { line: PricedLine }) {
       <h2 className="text-xl font-semibold text-madder">{line.problem}</h2>
       <RemoveButton
         label="Remove unavailable product"
+        name="Product"
         productId={line.productId}
       />
     </div>
@@ -171,16 +177,29 @@ function StepButton({
 
 function RemoveButton({
   label,
+  name,
   productId,
 }: {
   label: string;
+  name: string;
   productId: number;
 }) {
+  function remove() {
+    let removed = false;
+    updateCart((cart) => {
+      const next = removeLine(cart, productId);
+      // Another tab may have removed it first.
+      removed = next.lines.length < cart.lines.length;
+      return next;
+    });
+    if (removed) showToast(`${name} removed from cart`);
+  }
+
   return (
     <button
       type="button"
       aria-label={label}
-      onClick={() => updateCart((cart) => removeLine(cart, productId))}
+      onClick={remove}
       className="ml-auto cursor-pointer py-2 font-medium text-cloth underline underline-offset-4 hover:text-ink disabled:cursor-not-allowed disabled:text-muted"
     >
       Remove

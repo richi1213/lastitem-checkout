@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { z } from "zod";
+import { CatalogLink } from "@/app/catalog-link";
 import { LoadErrorBoundary } from "@/app/load-error";
 import { getDb } from "@/db/client";
 import { getOrder } from "@/db/orders";
@@ -15,15 +16,20 @@ export const metadata: Metadata = {
 
 export default function OrderPage({ params }: PageProps<"/orders/[id]">) {
   return (
-    <>
-      <h1 className="text-4xl font-semibold tracking-tight">Order</h1>
-      <LoadErrorBoundary message="We could not load the order.">
-        <Suspense fallback={<OrderPlaceholder />}>
-          <OrderDetails params={params} />
-        </Suspense>
-      </LoadErrorBoundary>
-    </>
+    <LoadErrorBoundary
+      heading={<Heading>Order</Heading>}
+      message="We could not load the order."
+    >
+      <Suspense fallback={<OrderPlaceholder />}>
+        <OrderDetails params={params} />
+      </Suspense>
+    </LoadErrorBoundary>
   );
+}
+
+// Says "confirmed" only once the order is known to exist (CONF-5).
+function Heading({ children }: { children: React.ReactNode }) {
+  return <h1 className="text-4xl font-semibold tracking-tight">{children}</h1>;
 }
 
 async function OrderDetails({
@@ -35,6 +41,7 @@ async function OrderDetails({
 
   return (
     <>
+      <Heading>Order confirmed</Heading>
       <dl className="mt-4 grid gap-x-6 gap-y-1 sm:grid-cols-[auto_1fr]">
         <dt className="text-muted">Status</dt>
         <dd className="font-medium first-letter:uppercase">{order.status}</dd>
@@ -68,25 +75,29 @@ async function OrderDetails({
           <span className="tabular-nums">{formatPrice(order.total)}</span>
         </p>
       </section>
+      <CatalogLink />
     </>
   );
 }
 
 function OrderPlaceholder() {
   return (
-    <div
-      role="status"
-      aria-label="Loading order"
-      className="mt-4 motion-safe:animate-pulse"
-    >
-      <div className="h-20 w-80 max-w-full rounded bg-thread" />
-      <div className="mt-4 flex justify-between gap-6 py-5">
-        <div>
-          <div className="h-7 w-36 rounded bg-thread" />
-          <div className="mt-2 h-5 w-24 rounded bg-thread" />
+    <>
+      <Heading>Order</Heading>
+      <div
+        role="status"
+        aria-label="Loading order"
+        className="mt-4 motion-safe:animate-pulse"
+      >
+        <div className="h-20 w-80 max-w-full rounded bg-thread" />
+        <div className="mt-4 flex justify-between gap-6 py-5">
+          <div>
+            <div className="h-7 w-36 rounded bg-thread" />
+            <div className="mt-2 h-5 w-24 rounded bg-thread" />
+          </div>
+          <div className="h-7 w-20 rounded bg-thread" />
         </div>
-        <div className="h-7 w-20 rounded bg-thread" />
       </div>
-    </div>
+    </>
   );
 }

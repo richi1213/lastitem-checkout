@@ -4,7 +4,7 @@ A small full-stack shop: browse products, manage a cart, place an order. Built w
 
 The name points to the hardest problem it has to solve: two people want the last item, and only one can buy it.
 
-> Status: complete. All five slices of [docs/plan.md](docs/plan.md) are built. [SPEC.md](SPEC.md) defines every rule, with IDs that the plan and the decision records cite.
+> Status: complete. All six slices of [docs/plan.md](docs/plan.md) are built. [SPEC.md](SPEC.md) defines every rule, with IDs that the plan and the decision records cite.
 
 ## Run it
 
@@ -50,7 +50,7 @@ Integration and browser tests need Postgres running. They share a separate `shop
 
 ## How it was built
 
-With Claude Code, in five slices. Each one went through the same steps:
+With Claude Code, in six slices. Each one went through the same steps:
 
 ```mermaid
 flowchart LR
@@ -67,7 +67,7 @@ flowchart LR
 
 - The test writer works from the spec, before the code exists. A hook stops it from editing anything outside `tests/`.
 - Other hooks format every changed file and check types each time Claude stops. The setup is in [.claude/](.claude/) and [CLAUDE.md](CLAUDE.md).
-- The five reviews produced 23 findings: 20 accepted, 1 rejected, 2 deferred. Each one, with the reason, is in [docs/reviews.md](docs/reviews.md).
+- The six reviews produced 26 findings: 23 accepted, 1 rejected, 2 deferred. Each one, with the reason, is in [docs/reviews.md](docs/reviews.md).
 - Slice 5 (measurements and this README) has no new rules, so it started without tests. Its review covers the whole project, and the bug it found got a failing test before the fix.
 
 ## Decisions
@@ -85,7 +85,7 @@ flowchart LR
 
 ## Usage and cost
 
-Measured values from [docs/ai-log.md](docs/ai-log.md), which also has input and cache tokens and what was corrected in each phase. The project setup and the cost were not measured.
+Measured values from [docs/ai-log.md](docs/ai-log.md), which also has input and cache tokens and what was corrected in each phase. The project setup and the cost were not measured, and slice 6 is not included yet.
 
 | Phase     | Elapsed     | Output tokens, main session and reviewer (Opus 5.6) | Output tokens, test-writer (Sonnet 5.6) |
 | --------- | ----------- | --------------------------------------------------- | --------------------------------------- |
@@ -102,27 +102,25 @@ Measured values from [docs/ai-log.md](docs/ai-log.md), which also has input and 
 
 Taken on 26 December 2026 on a laptop (Intel Core i7-12650H, 16 GB, Windows 11), against the production build in the Compose container on the same machine. The cart and the order had 3 products.
 
-**Download per page.** First visit in Chromium 161 with an empty cache, including what Next.js loads ahead for the linked pages. Compressed kB, measured 3 times with differences below 0.1 kB.
+**Download per page.** First visit in Chromium 161 with an empty cache, including what Next.js loads ahead for the linked pages. Compressed kB, the same in 3 runs.
 
 | Page         | JavaScript | Fonts | CSS | HTML and data | Total |
 | ------------ | ---------- | ----- | --- | ------------- | ----- |
-| Catalog      | 171.5      | 60.1  | 4.3 | 10.4          | 246.3 |
-| Cart         | 171.5      | 60.1  | 4.3 | 7.0           | 242.8 |
-| Confirmation | 175.0      | 60.1  | 4.3 | 12.6          | 251.9 |
+| Catalog      | 172.1      | 60.1  | 4.7 | 10.5          | 247.4 |
+| Cart         | 172.1      | 60.1  | 4.7 | 7.0           | 243.9 |
+| Confirmation | 175.7      | 60.1  | 4.7 | 12.9          | 253.4 |
 
 **Lighthouse 13.9.1.** Default settings: mobile, simulated slow 4G and a CPU slowed down 4 times. Median of 5 runs.
 
 | Page         | Performance | Accessibility | Best practices | SEO | Largest paint | Blocking time | Layout shift |
 | ------------ | ----------- | ------------- | -------------- | --- | ------------- | ------------- | ------------ |
-| Catalog      | 100         | 100           | 100            | 100 | 0.76 s        | 16 ms         | 0            |
-| Cart         | 96          | 100           | 100            | 100 | 2.72 s        | 15 ms         | 0            |
-| Confirmation | 100         | 100           | 100            | 60  | 0.76 s        | 16 ms         | 0            |
-
-The medians hide one outlier: a single confirmation run painted after 2.65 s and scored 97.
+| Catalog      | 100         | 100           | 100            | 100 | 0.76 s        | 12 ms         | 0            |
+| Cart         | 97          | 100           | 100            | 100 | 2.57 s        | 18 ms         | 0            |
+| Confirmation | 100         | 100           | 100            | 60  | 0.76 s        | 14 ms         | 0            |
 
 The cart paints late because it exists only in the browser: JavaScript has to load before prices can be requested. SEO is 60 on the confirmation page because search engines are told not to index orders (CONF-4).
 
-**Orders under load.** `node scripts/stress.mjs`, 3 rounds each, all requests sent at once. After every round the script compares the database with what was sent and answered: every order ID, its products, quantities and prices, and the stock that is left. They matched every time.
+**Orders under load.** `node scripts/stress.mjs`, 3 rounds each, all requests sent at once. After every round the script compares the database with what was sent and answered: every order ID, its products, quantities and prices, and the stock that is left. They matched every time. This ran before slice 6, which did not touch the server code for orders.
 
 | Case                                                     | Answers                                                                                                                   |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |

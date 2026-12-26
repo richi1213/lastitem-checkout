@@ -1,7 +1,8 @@
 "use client";
 
-import { addUnit, limitReason } from "@/cart";
+import { addUnit, countUnits, limitReason } from "@/cart";
 import { updateCart, useCart } from "./cart-store";
+import { showToast } from "./toast";
 
 export function AddButton({
   productId,
@@ -17,13 +18,24 @@ export function AddButton({
   const reason = limitReason(line?.quantity ?? 0, stock);
   const unavailable = stock === 0 || reason !== null;
 
+  function add() {
+    let added = false;
+    updateCart((current) => {
+      const next = addUnit(current, productId);
+      // Another tab may have reached the limit first.
+      added = countUnits(next) > countUnits(current);
+      return next;
+    });
+    if (added) showToast(`${name} added to cart`);
+  }
+
   return (
     <>
       <button
         type="button"
         aria-label={`Add ${name} to cart`}
         disabled={cart === null || unavailable}
-        onClick={() => updateCart((current) => addUnit(current, productId))}
+        onClick={add}
         // Not `disabled:`, or every button would flash grey while the cart loads.
         className={`rounded-md px-5 py-2 font-medium ${
           unavailable
@@ -33,6 +45,10 @@ export function AddButton({
       >
         Add
       </button>
+      {/* The height is reserved, so the list does not move under the finger. */}
+      <p className="min-h-5 text-sm font-medium tabular-nums">
+        {line && `${line.quantity} in cart`}
+      </p>
       {reason && <p className="text-sm text-muted">{reason}</p>}
     </>
   );

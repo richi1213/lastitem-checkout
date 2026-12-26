@@ -13,6 +13,9 @@ import {
   catalogLink,
   emptyText,
   expectCount,
+  expectNoToast,
+  installClock,
+  pauseClock,
   holdPrices,
   header,
   KEY,
@@ -25,6 +28,8 @@ import {
   storedCart,
   storeText,
   summary,
+  toast,
+  toastTextBox,
   UUID_V4,
 } from "../support/cart-page";
 import { reseedProducts } from "../support/reseed-products";
@@ -159,6 +164,264 @@ test("Add shows the stock message when both limits apply", async ({ page }) => {
   await expect(addButton(page, "Teapot")).toBeDisabled();
   await expect(productItem(page, "Teapot")).toContainText("Only 10 in stock");
   await expect(productItem(page, "Teapot")).not.toContainText("Maximum");
+});
+
+test("N in cart at the Add button follows the cart", async ({ page }) => {
+  await page.goto("/");
+  const mug = productItem(page, "Mug");
+  await expect(addButton(page, "Mug")).toBeEnabled();
+  await expect(mug).not.toContainText("in cart");
+
+  await addButton(page, "Mug").click();
+  await expect(mug).toContainText("1 in cart");
+  await addButton(page, "Mug").click();
+  await expect(mug).toContainText("2 in cart");
+
+  await cartLink(page).click();
+  await plus(page, "Mug").click();
+  await expect(quantity(page, "Mug")).toHaveText("3");
+  await catalogLink(page).click();
+  await expect(mug).toContainText("3 in cart");
+
+  await cartLink(page).click();
+  await remove(page, "Mug").click();
+  await expect(emptyText(page)).toBeVisible();
+  await catalogLink(page).click();
+  await expect(mug).toBeVisible();
+  await expect(mug).not.toContainText("in cart");
+});
+
+test("a product that is not in the cart shows no in cart text", async ({
+  page,
+}) => {
+  await seedCart(page, [1, 2]);
+
+  await page.goto("/");
+
+  await expect(productItem(page, "Mug")).toContainText("2 in cart");
+  await expect(productItem(page, "Teapot")).toBeVisible();
+  await expect(productItem(page, "Teapot")).not.toContainText("in cart");
+});
+
+for (const [stock, units, reason] of [
+  [2, 2, "Only 2 in stock"],
+  [15, 10, "Maximum 10 per order"],
+] as const) {
+  test(`N in cart is shown together with ${reason}`, async ({ page }) => {
+    await replaceProducts(db, [product(1, "Mug", { stock })]);
+    await seedCart(page, [1, units]);
+
+    await page.goto("/");
+
+    await expect(productItem(page, "Mug")).toContainText(`${units} in cart`);
+    await expect(productItem(page, "Mug")).toContainText(reason);
+    await expect(addButton(page, "Mug")).toBeDisabled();
+  });
+}
+
+test("the notification area is in the page and empty before any toast", async ({
+  page,
+}) => {
+  await seedCart(page, [1, 1]);
+
+  await page.goto("/");
+  await expect(addButton(page, "Mug")).toBeEnabled();
+  await expect(toast(page)).toHaveText("");
+
+  await page.goto("/cart");
+  await expect(cartItem(page, "Mug")).toBeVisible();
+  await expect(toast(page)).toHaveText("");
+});
+
+test("Add shows a toast that names the added product", async ({ page }) => {
+  await page.goto("/");
+
+  await addButton(page, "Mug").click();
+
+  await expect(toast(page)).toHaveText("Mug added to cart");
+});
+
+for (const [which, pairs] of [
+  [
+    "one of two lines",
+    [
+      [1, 2],
+      [2, 1],
+    ],
+  ],
+  ["the last line", [[1, 2]]],
+] satisfies [string, [number, number][]][]) {
+  test(`removing ${which} shows a toast that names the removed product`, async ({
+    page,
+  }) => {
+    await seedCart(page, ...pairs);
+    await page.goto("/cart");
+
+    await remove(page, "Mug").click();
+
+    await expect(toast(page)).toHaveText("Mug removed from cart");
+  });
+}
+
+test("removing a product that no longer exists shows Product removed from cart", async ({
+  page,
+}) => {
+  await seedCart(page, [1, 1], [99, 1]);
+  await page.goto("/cart");
+
+  await button(page, "Remove unavailable product").click();
+
+  await expect(toast(page)).toHaveText("Product removed from cart");
+});
+
+// Writing to localStorage from the page itself fires no storage event in it, so
+// the screen stays behind the stored cart, as if it had not heard of another tab.
+const storeUnnoticed = (page: Page, text: string) =>
+  page.evaluate((value) => localStorage.setItem("cart", value), text);
+
+test("an Add that changes nothing shows no toast", async ({ page }) => {
+  await page.goto("/");
+  await expect(addButton(page, "Mug")).toBeEnabled();
+  await storeUnnoticed(page, cartText([1, 10]));
+
+  await addButton(page, "Mug").click();
+
+  // The press has been handled once the screen has caught up.
+  await expect(productItem(page, "Mug")).toContainText("Maximum 10 per order");
+  await expectNoToast(page);
+  expect(await storedCart(page)).toMatchObject({ lines: lines([1, 10]) });
+});
+
+test("a Remove that changes nothing shows no toast", async ({ page }) => {
+  await seedCart(page, [1, 1], [2, 1]);
+  await page.goto("/cart");
+  await expect(cartItems(page)).toHaveCount(2);
+  await storeUnnoticed(page, cartText([2, 1]));
+
+  await remove(page, "Mug").click();
+
+  await expect(cartItems(page)).toHaveCount(1);
+  await expectNoToast(page);
+});
+
+test("a toast disappears after 4 seconds", async ({ page }) => {
+  await installClock(page);
+  await page.goto("/");
+  await expect(addButton(page, "Mug")).toBeEnabled();
+  await pauseClock(page);
+
+  await addButton(page, "Mug").click();
+  await expect(toast(page)).toHaveText("Mug added to cart");
+  await page.clock.runFor(3900);
+  await expect(toast(page)).toHaveText("Mug added to cart");
+  await page.clock.runFor(200);
+
+  await expect(toast(page)).toHaveText("");
+});
+
+test("a new toast replaces the old one at once and stays its own 4 seconds", async ({
+  page,
+}) => {
+  await installClock(page);
+  await page.goto("/");
+  await expect(addButton(page, "Mug")).toBeEnabled();
+  await pauseClock(page);
+  await addButton(page, "Mug").click();
+  await expect(toast(page)).toHaveText("Mug added to cart");
+  await page.clock.runFor(3000);
+
+  await addButton(page, "Teapot").click();
+
+  await expect(toast(page)).toHaveText("Teapot added to cart");
+  // Past the end of the first toast.
+  await page.clock.runFor(3000);
+  await expect(toast(page)).toHaveText("Teapot added to cart");
+  await page.clock.runFor(1100);
+  await expect(toast(page)).toHaveText("");
+});
+
+test("adding the same product again replaces the toast with a new one", async ({
+  page,
+}) => {
+  await installClock(page);
+  await page.goto("/");
+  await expect(addButton(page, "Mug")).toBeEnabled();
+  await pauseClock(page);
+  await addButton(page, "Mug").click();
+  await expect(toast(page)).toHaveText("Mug added to cart");
+  await page.clock.runFor(3000);
+  const first = await toast(page).locator("p").elementHandle();
+
+  await addButton(page, "Mug").click();
+
+  // A new element, so that a screen reader announces the same text again.
+  await expect
+    .poll(() => first!.evaluate((element) => element.isConnected))
+    .toBe(false);
+  await expect(toast(page)).toHaveText("Mug added to cart");
+  await page.clock.runFor(3000);
+  await expect(toast(page)).toHaveText("Mug added to cart");
+  await page.clock.runFor(1100);
+  await expect(toast(page)).toHaveText("");
+});
+
+test("a toast does not take focus from the pressed Add button", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  await addButton(page, "Mug").press("Enter");
+
+  await expect(toast(page)).toHaveText("Mug added to cart");
+  await expect(addButton(page, "Mug")).toBeFocused();
+});
+
+test.describe("on a phone-sized screen", () => {
+  test.use({ viewport: { width: 375, height: 667 } });
+
+  test("a toast is on screen after adding the last product in the list", async ({
+    page,
+  }) => {
+    await replaceProducts(
+      db,
+      [1, 2, 3, 4, 5, 6, 7, 8].map((id) => product(id, `Item ${id}`)),
+    );
+    await page.goto("/");
+
+    await addButton(page, "Item 8").click();
+
+    await expect(toast(page)).toHaveText("Item 8 added to cart");
+    // Otherwise the list fits on the screen and this test shows nothing.
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await expect
+      .poll(async () => (await toastTextBox(page)).onScreen)
+      .toBe(true);
+  });
+});
+
+test("a quantity change in the cart shows no toast", async ({ page }) => {
+  await seedCart(page, [1, 2]);
+  await page.goto("/cart");
+
+  await plus(page, "Mug").click();
+  await expect(quantity(page, "Mug")).toHaveText("3");
+  await expectNoToast(page);
+
+  await minus(page, "Mug").click();
+  await expect(quantity(page, "Mug")).toHaveText("2");
+  await expectNoToast(page);
+});
+
+test("the catalog tab is titled lastitem-checkout", async ({ page }) => {
+  await page.goto("/");
+
+  await expect(page).toHaveTitle("lastitem-checkout");
+});
+
+test("the cart tab is titled Cart | lastitem-checkout", async ({ page }) => {
+  await page.goto("/cart");
+
+  await expect(page).toHaveTitle("Cart | lastitem-checkout");
 });
 
 test("the browser stores only IDs, quantities, key and the unconfirmed flag", async ({

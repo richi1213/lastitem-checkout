@@ -32,6 +32,7 @@ A header on every screen links to the catalog and the cart, and shows the number
 - **CAT-3** Stock text: `Out of stock` at 0, `Only N left` from 1 to 5, nothing above 5.
 - **CAT-4** Add puts one unit in the cart.
 - **CAT-5** Add is disabled when the product is out of stock, or when the cart already holds all of its stock or 10 units. In the last two cases the reason is shown: `Only N in stock` or `Maximum 10 per order`. If both apply, the stock message is shown.
+- **CAT-6** A product that is in the cart shows `N in cart` at its Add button.
 
 ### Money
 
@@ -83,6 +84,14 @@ A header on every screen links to the catalog and the cart, and shows the number
 - **CONF-2** The order ID is a random UUID (version 4). Anyone with the link can open the page. This is acceptable because an order holds no personal data.
 - **CONF-3** Unknown and malformed IDs show the same not-found page. Its HTTP status may be 200, because the page is streamed.
 - **CONF-4** Search engines are told not to index order pages.
+- **CONF-5** The heading of a loaded order is `Order confirmed`, and a catalog link follows the total. While the order loads, and when loading fails, the heading is `Order`, because nothing is known about the order yet.
+
+### Feedback
+
+- **FB-1** Adding a unit shows a toast with `{name} added to cart`. Removing a line shows `{name} removed from cart`, or `Product removed from cart` for a product that no longer exists. A press that changes nothing shows no toast.
+- **FB-2** A toast disappears after 4 seconds, and a new one replaces it at once, also for the same product. Only the tab where the button was pressed shows it. Screen readers announce it. It never takes focus. A tap on it closes it and does nothing else, so it can never reach Place order underneath. Beside it, clicks work as usual.
+- **FB-3** Nothing else has a toast. A quantity change shows in the number, a placed order opens its confirmation, and a failed order needs a message that stays.
+- **FB-4** Browser tab titles: `lastitem-checkout` for the catalog, `Cart | lastitem-checkout`, and `Order | lastitem-checkout`.
 
 ### Seed data
 

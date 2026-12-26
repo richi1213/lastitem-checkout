@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Bricolage_Grotesque } from "next/font/google";
 import { Header } from "./header";
+import { Toast } from "./toast";
 import "./globals.css";
 
 const bricolage = Bricolage_Grotesque({
@@ -10,7 +11,7 @@ const bricolage = Bricolage_Grotesque({
 });
 
 export const metadata: Metadata = {
-  title: "lastitem-checkout",
+  title: { default: "lastitem-checkout", template: "%s | lastitem-checkout" },
   description: "Browse products, manage a cart, place an order.",
 };
 
@@ -20,6 +21,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body>
         <Header />
         <main className="mx-auto max-w-3xl px-5 pt-8 pb-16">{children}</main>
+        <Toast />
       </body>
     </html>
   );

@@ -51,6 +51,45 @@ export const cartItem = (page: Page, name: string) =>
 export const summary = (page: Page) =>
   page.getByRole("region", { name: "Summary" });
 
+// Always in the page, and empty when there is no toast.
+export const toast = (page: Page) =>
+  page.getByRole("status", { name: "Notification" });
+
+// One read, on purpose without retrying: a retrying assertion would wait until a
+// wrong toast had removed itself after 4 seconds, and then pass. Call it only
+// after a wait that proves the action was handled, and within those 4 seconds.
+export const expectNoToast = async (page: Page) =>
+  expect(await toast(page).textContent()).toBe("");
+
+// Call before the page load that matters. The clock runs until pauseClock().
+export const installClock = (page: Page) =>
+  page.clock.install({ time: new Date("2026-01-01T10:00:00Z") });
+
+// From here time passes only through runFor(), until resume().
+export const pauseClock = (page: Page) =>
+  page.clock.pauseAt(new Date("2026-01-01T11:00:00Z"));
+
+// Where the toast's text is drawn. Measured on the text, so it does not matter
+// whether the visible box is the status element or something inside it.
+export const toastTextBox = (page: Page) =>
+  toast(page).evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const { left, top, right, bottom, width } = range.getBoundingClientRect();
+    return {
+      left,
+      top,
+      right,
+      bottom,
+      onScreen:
+        width > 0 &&
+        left >= 0 &&
+        top >= 0 &&
+        right <= window.innerWidth &&
+        bottom <= window.innerHeight,
+    };
+  });
+
 export const lines = (...pairs: [number, number][]) =>
   pairs.map(([productId, quantity]) => ({ productId, quantity }));
 

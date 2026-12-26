@@ -18,6 +18,9 @@ import {
   catalogLink,
   emptyText,
   expectCount,
+  expectNoToast,
+  installClock,
+  pauseClock,
   holdPrices,
   KEY,
   lines,
@@ -29,6 +32,7 @@ import {
   storedCart,
   storeText,
   summary,
+  toast,
   UUID_V4,
 } from "../support/cart-page";
 import { reseedProducts } from "../support/reseed-products";
@@ -91,8 +95,26 @@ const message = (page: Page, text: string) =>
 const placeButton = (page: Page) => button(page, "Place order");
 const placingButton = (page: Page) => button(page, "Placing order…");
 
+// The heading of a loaded order (CONF-5).
 const orderHeading = (page: Page) =>
+  page.getByRole("heading", { level: 1, name: "Order confirmed", exact: true });
+
+// The heading while nothing is known about the order.
+const unknownOrderHeading = (page: Page) =>
   page.getByRole("heading", { level: 1, name: "Order", exact: true });
+
+const loadingOrder = (page: Page) =>
+  page.getByRole("status", { name: "Loading order" });
+
+// The lock makes the server's query wait until the commit.
+async function lockOrders() {
+  locker = new Client({ connectionString });
+  await locker.connect();
+  await locker.query("begin");
+  await locker.query("lock table orders in access exclusive mode");
+  const client = locker;
+  return () => client.query("commit");
+}
 
 const orderLines = (page: Page) =>
   page
@@ -1004,23 +1026,200 @@ test("a placeholder order is shown while the order loads", async ({
   request,
 }) => {
   const id = await mugsAndTeapot(request);
-  const loading = page.getByRole("status", { name: "Loading order" });
-  // The lock makes the server's query wait until the commit below.
-  locker = new Client({ connectionString });
-  await locker.connect();
-  await locker.query("begin");
-  await locker.query("lock table orders in access exclusive mode");
+  const unlock = await lockOrders();
 
   // The page is streamed and cannot finish loading while the table is locked.
   await page.goto(`/orders/${id}`, { waitUntil: "commit" });
 
-  await expect(loading).toBeVisible();
+  await expect(loadingOrder(page)).toBeVisible();
   await expect(orderLines(page)).toHaveCount(0);
 
-  await locker.query("commit");
+  await unlock();
 
   await expect(orderLines(page)).toHaveCount(2);
-  await expect(loading).toBeHidden();
+  await expect(loadingOrder(page)).toBeHidden();
+});
+
+test("the heading is Order while the order loads, and Order confirmed once loaded", async ({
+  page,
+  request,
+}) => {
+  const id = await mugsAndTeapot(request);
+  const unlock = await lockOrders();
+
+  await page.goto(`/orders/${id}`, { waitUntil: "commit" });
+
+  await expect(loadingOrder(page)).toBeVisible();
+  await expect(unknownOrderHeading(page)).toBeVisible();
+  await expect(orderHeading(page)).toHaveCount(0);
+
+  await unlock();
+
+  await expect(orderHeading(page)).toBeVisible();
+  await expect(unknownOrderHeading(page)).toHaveCount(0);
+});
+
+test("an unknown order never shows Order confirmed", async ({ page }) => {
+  // Records the heading however briefly it is in the page, hidden or not.
+  await page.addInitScript(() => {
+    const seen = window as Window & { confirmed?: boolean };
+    seen.confirmed = false;
+    new MutationObserver(() => {
+      for (const heading of document.querySelectorAll("h1")) {
+        if (heading.textContent === "Order confirmed") seen.confirmed = true;
+      }
+    }).observe(document, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  });
+  const unlock = await lockOrders();
+
+  await page.goto(`/orders/${UNKNOWN_ID}`, { waitUntil: "commit" });
+
+  await expect(loadingOrder(page)).toBeVisible();
+  await expect(unknownOrderHeading(page)).toBeVisible();
+  await expect(orderHeading(page)).toHaveCount(0);
+
+  await unlock();
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Page not found" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => (window as Window & { confirmed?: boolean }).confirmed,
+    ),
+  ).toBe(false);
+});
+
+test("a catalog link follows the total of a loaded order", async ({
+  page,
+  request,
+}) => {
+  const id = await mugsAndTeapot(request);
+
+  await page.goto(`/orders/${id}`);
+
+  const link = page.getByRole("main").getByRole("link");
+  await expect(link).toHaveAttribute("href", "/");
+  const total = await summary(page)
+    .getByText("Total", { exact: true })
+    .boundingBox();
+  const below = await link.boundingBox();
+  expect(below!.y).toBeGreaterThanOrEqual(total!.y + total!.height);
+});
+
+test("the order tab is titled Order | lastitem-checkout", async ({
+  page,
+  request,
+}) => {
+  const id = await mugsAndTeapot(request);
+
+  await page.goto(`/orders/${id}`);
+
+  await expect(page).toHaveTitle("Order | lastitem-checkout");
+});
+
+test("a placed order shows no toast", async ({ page }) => {
+  await openCart(page, [1, 1]);
+
+  await placeButton(page).click();
+
+  await expectConfirmation(page);
+  await expectNoToast(page);
+});
+
+test("a failed order shows no toast", async ({ page }) => {
+  await openCart(page, [1, 1]);
+  await setProduct(1, { price: 2500 });
+
+  await placeButton(page).click();
+
+  await expect(message(page, PRICES)).toBeVisible();
+  await expectNoToast(page);
+});
+
+test.describe("with a toast over Place order on a phone-sized screen", () => {
+  test.use({ viewport: { width: 375, height: 667 } });
+
+  type Box = { x: number; y: number; width: number; height: number };
+
+  const inside = (box: Box, { x, y }: { x: number; y: number }) =>
+    x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height;
+
+  // Leaves the clock paused, so the toast cannot expire by itself.
+  async function coverPlaceOrder(page: Page) {
+    await installClock(page);
+    await openCart(page, [1, 1], [2, 1], [3, 1]);
+    await pauseClock(page);
+    await remove(page, "Rug").click();
+    await expect(toast(page)).toHaveText("Rug removed from cart");
+    const text = toast(page).locator("p");
+    // It slides in, so wait until it has stopped moving.
+    await text.evaluate((element) =>
+      Promise.all(element.getAnimations().map((each) => each.finished)),
+    );
+    // The toast is 20 px from the bottom: end the screen 20 px below the button.
+    const before = (await placeButton(page).boundingBox())!;
+    await page.setViewportSize({
+      width: 375,
+      height: Math.ceil(before.y + before.height) + 20,
+    });
+    return {
+      toastBox: (await text.boundingBox())!,
+      buttonBox: (await placeButton(page).boundingBox())!,
+    };
+  }
+
+  test("a tap on the toast closes it and places no order", async ({ page }) => {
+    let requests = 0;
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/orders") requests += 1;
+    });
+    const { toastBox, buttonBox } = await coverPlaceOrder(page);
+    const point = {
+      x: toastBox.x + toastBox.width / 2,
+      y: toastBox.y + toastBox.height / 2,
+    };
+    expect(inside(toastBox, point)).toBe(true);
+    expect(inside(buttonBox, point)).toBe(true);
+
+    await page.mouse.click(point.x, point.y);
+
+    await expect(toast(page)).toHaveText("");
+    await expect(page).toHaveURL(/\/cart$/);
+    expect(requests).toBe(0);
+    expect(await storedOrders()).toEqual([]);
+
+    // With the toast gone, the same point is Place order.
+    await page.clock.resume();
+    await page.mouse.click(point.x, point.y);
+
+    await expectConfirmation(page);
+    expect(requests).toBe(1);
+    expect(await storedOrders()).toHaveLength(1);
+  });
+
+  test("a click beside the toast reaches what is under it", async ({
+    page,
+  }) => {
+    const { toastBox, buttonBox } = await coverPlaceOrder(page);
+    // Between the left edges of the button and of the toast.
+    const point = {
+      x: (buttonBox.x + toastBox.x) / 2,
+      y: toastBox.y + toastBox.height / 2,
+    };
+    expect(inside(toastBox, point)).toBe(false);
+    expect(inside(buttonBox, point)).toBe(true);
+    await expect(toast(page)).toHaveText("Rug removed from cart");
+
+    await page.clock.resume();
+    await page.mouse.click(point.x, point.y);
+
+    await expectConfirmation(page);
+  });
 });
 
 test("a failed load of an order shows a message, and Retry loads it", async ({
@@ -1043,4 +1242,24 @@ test("a failed load of an order shows a message, and Retry loads it", async ({
 
   await expect(orderLines(page)).toHaveCount(2);
   await expect(loadError).toBeHidden();
+});
+
+test("the heading is Order when loading fails, and Order confirmed after Retry", async ({
+  page,
+  request,
+}) => {
+  const id = await mugsAndTeapot(request);
+  await db.execute(sql`alter table orders rename to orders_hidden`);
+
+  await page.goto(`/orders/${id}`);
+
+  await expect(message(page, "We could not load the order.")).toBeVisible();
+  await expect(unknownOrderHeading(page)).toBeVisible();
+  await expect(orderHeading(page)).toHaveCount(0);
+
+  await db.execute(sql`alter table orders_hidden rename to orders`);
+  await button(page, "Retry").click();
+
+  await expect(orderHeading(page)).toBeVisible();
+  await expect(unknownOrderHeading(page)).toHaveCount(0);
 });
