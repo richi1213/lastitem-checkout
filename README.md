@@ -85,7 +85,7 @@ flowchart LR
 
 ## Usage and cost
 
-Measured values from [docs/ai-log.md](docs/ai-log.md), which also has input and cache tokens and what was corrected in each phase. The project setup and slice 5 are not included. Cost was not measured.
+Measured values from [docs/ai-log.md](docs/ai-log.md), which also has input and cache tokens and what was corrected in each phase. The project setup and the cost were not measured.
 
 | Phase     | Elapsed     | Output tokens, main session and reviewer (Opus 5.6) | Output tokens, test-writer (Sonnet 5.6) |
 | --------- | ----------- | --------------------------------------------------- | --------------------------------------- |
@@ -95,7 +95,8 @@ Measured values from [docs/ai-log.md](docs/ai-log.md), which also has input and 
 | Slice 2   | 21 min      | 62,623                                              | 35,710                                  |
 | Slice 3   | 15 min      | 40,030                                              | 22,080                                  |
 | Slice 4   | 30 min      | 70,368                                              | 39,651                                  |
-| **Total** | **105 min** | **254,295**                                         | **114,175**                             |
+| Slice 5   | 31 min      | 74,242                                              | 2,163                                   |
+| **Total** | **136 min** | **328,537**                                         | **116,338**                             |
 
 ## Measurements
 
