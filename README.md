@@ -85,7 +85,7 @@ flowchart LR
 
 ## Usage and cost
 
-Measured values from [docs/ai-log.md](docs/ai-log.md), which also has input and cache tokens and what was corrected in each phase. The project setup and the cost were not measured.
+Measured values from [docs/ai-log.md](docs/ai-log.md), which also has input and cache tokens, and what the AI got wrong in each phase. The project setup and the cost were not measured.
 
 | Phase     | Elapsed     | Output tokens, main session and reviewer (Opus 5.6) | Output tokens, test-writer (Sonnet 5.6) |
 | --------- | ----------- | --------------------------------------------------- | --------------------------------------- |
